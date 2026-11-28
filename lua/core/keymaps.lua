@@ -68,10 +68,10 @@ map("x", "<leader>p", [["_dP]], { desc = "Paste without overwriting register" })
 map("x", "<leader>d", [["_d]], { desc = "Delete without yanking" })
 
 -- Better terminal navigation
-map("t", "<C-h>", "<cmd>wincmd h<cr>", { desc = "Move to left window (terminal)" })
-map("t", "<C-j>", "<cmd>wincmd j<cr>", { desc = "Move to lower window (terminal)" })
-map("t", "<C-k>", "<cmd>wincmd k<cr>", { desc = "Move to upper window (terminal)" })
-map("t", "<C-l>", "<cmd>wincmd l<cr>", { desc = "Move to right window (terminal)" })
+map("t", "<C-h>", "<C-\\><C-n><cmd>TmuxNavigateLeft<cr>", { desc = "Move to left window (terminal)" })
+map("t", "<C-j>", "<C-\\><C-n><cmd>TmuxNavigateDown<cr>", { desc = "Move to lower window (terminal)" })
+map("t", "<C-k>", "<C-\\><C-n><cmd>TmuxNavigateUp<cr>", { desc = "Move to upper window (terminal)" })
+map("t", "<C-l>", "<C-\\><C-n><cmd>TmuxNavigateRight<cr>", { desc = "Move to right window (terminal)" })
 map("t", "<Esc><Esc>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 
 -- Quickfix navigation (pcall: empty list otherwise errors E42/E553)

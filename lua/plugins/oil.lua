@@ -6,6 +6,20 @@ return {
   lazy = false,
   keys = {
     { "<leader>e", "<cmd>Oil<cr>", desc = "Open file explorer (Oil)" },
+    {
+      "<leader>fR",
+      function()
+        vim.ui.input({ prompt = "SSH destination (user@host or alias): " }, function(host)
+          if not host or host == "" then return end
+          if not host:match("^[%w_][%w_.@:-]*$") then
+            vim.notify("Enter an SSH host or alias", vim.log.levels.WARN)
+            return
+          end
+          require("oil").open("oil-ssh://" .. host .. "/")
+        end)
+      end,
+      desc = "Browse remote files (SSH)",
+    },
     { "-", "<cmd>Oil<cr>", desc = "Open parent directory" },
   },
   cmd = "Oil",
