@@ -200,24 +200,29 @@ function M.setup()
   end
 end
 
+local wrapped_servers = {}
+
 function M.enable(servers)
   local lsp = vim.lsp
   for _, name in ipairs(servers) do
-    local config = lsp.config[name]
-    local root = config and config.root_dir
-    local markers = config and config.root_markers
-    lsp.config(name, {
-      root_dir = function(buf, ready)
-        if vim.b[buf].bigfile or vim.bo[buf].buftype ~= "" then
-          return
-        end
-        if type(root) == "function" then
-          root(buf, ready)
-        else
-          ready(root or (markers and vim.fs.root(buf, markers)))
-        end
-      end,
-    })
+    if not wrapped_servers[name] then
+      wrapped_servers[name] = true
+      local config = lsp.config[name]
+      local root = config and config.root_dir
+      local markers = config and config.root_markers
+      lsp.config(name, {
+        root_dir = function(buf, ready)
+          if vim.b[buf].bigfile or vim.bo[buf].buftype ~= "" then
+            return
+          end
+          if type(root) == "function" then
+            root(buf, ready)
+          else
+            ready(root or (markers and vim.fs.root(buf, markers)))
+          end
+        end,
+      })
+    end
   end
   lsp.enable(servers)
 end

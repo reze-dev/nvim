@@ -1,9 +1,21 @@
--- ─── LSP & Optional External Tooling ─────────────────────────
+-- ─── LSP & Self-Bootstrapping External Tooling ───────────────
 return {
   {
     "mason-org/mason.nvim",
     cmd = { "Mason", "MasonInstall", "MasonUpdate", "MasonUninstall" },
     build = ":MasonUpdate",
+    init = function()
+      vim.api.nvim_create_autocmd("User", {
+        pattern = "VeryLazy",
+        once = true,
+        callback = function()
+          local marker = vim.fn.stdpath("data") .. "/mason/.primary-bootstrapped"
+          if not vim.uv.fs_stat(marker) then
+            require("core.toolchain").bootstrap_primary()
+          end
+        end,
+      })
+    end,
     opts = {
       PATH = "append",
       ui = {
@@ -24,31 +36,11 @@ return {
       "MasonToolsUpdate", "MasonToolsUpdateSync", "MasonToolsClean",
     },
     opts = function()
-      local mason_bin = vim.fn.stdpath("data") .. "/mason/bin"
-      local packages = {
-        { "lua-language-server" }, { "basedpyright", "basedpyright-langserver" }, { "gopls" },
-        { "typescript-language-server" }, { "html-lsp", "vscode-html-language-server" },
-        { "css-lsp", "vscode-css-language-server" }, { "json-lsp", "vscode-json-language-server" },
-        { "yaml-language-server" }, { "dockerfile-language-server", "docker-langserver" },
-        { "docker-compose-language-service", "docker-compose-langserver" },
-        { "zls" }, { "bash-language-server" }, { "shellcheck" },
-        { "stylua" }, { "ruff" }, { "shfmt" }, { "taplo" }, { "nixfmt" },
-        { "prettier" }, { "clang-format" }, { "gofumpt" }, { "goimports" }, { "golangci-lint" },
-        { "yamllint" }, { "hadolint" }, { "tflint" }, { "terraform" }, { "terraform-ls" },
-        { "delve", "dlv" }, { "codelldb" }, { "debugpy", "debugpy-adapter" },
+      return {
+        run_on_start = false,
+        auto_update = false,
+        ensure_installed = require("core.toolchain").mason_ensure_installed(),
       }
-      local ensure_installed = {}
-      for _, package in ipairs(packages) do
-        local command = package[2] or package[1]
-        ensure_installed[#ensure_installed + 1] = {
-          package[1],
-          condition = function()
-            local path = vim.fn.exepath(command)
-            return path == "" or vim.fs.relpath(mason_bin, path) ~= nil
-          end,
-        }
-      end
-      return { run_on_start = false, auto_update = false, ensure_installed = ensure_installed }
     end,
   },
   {
@@ -208,7 +200,10 @@ return {
         filetypes = { "terraform", "terraform-vars", "hcl" },
       })
 
-      core.enable({
+      local toolchain = require("core.toolchain")
+      toolchain.ensure_mason_path()
+
+      local enabled = {
         "clangd",
         "lua_ls",
         "basedpyright",
@@ -218,19 +213,28 @@ return {
         "cssls",
         "jsonls",
         "yamlls",
-        "dockerls",
-        "docker_compose_language_service",
-        "terraformls",
-        "taplo",
-        "zls",
-        "bashls",
-        "nil_ls",
-        "ansiblels",
-        "helm_ls",
-        "lemminx",
-        "cmake",
-        "marksman",
-        "groovyls",
+      }
+      for srv, bin in pairs(toolchain.SECONDARY_SERVER_BINS) do
+        if toolchain.has_exe(bin) then
+          enabled[#enabled + 1] = srv
+        end
+      end
+      core.enable(enabled)
+
+      vim.api.nvim_create_autocmd("FileType", {
+        group = vim.api.nvim_create_augroup("ToolchainAutoProvision", { clear = true }),
+        callback = function(ev)
+          if vim.bo[ev.buf].buftype ~= "" or vim.b[ev.buf].bigfile then
+            return
+          end
+          toolchain.ensure_for_filetype(ev.match)
+          -- Activate newly available secondary servers dynamically when opened.
+          for srv, bin in pairs(toolchain.SECONDARY_SERVER_BINS) do
+            if not vim.lsp.is_enabled(srv) and toolchain.has_exe(bin) then
+              core.enable({ srv })
+            end
+          end
+        end,
       })
     end,
   },

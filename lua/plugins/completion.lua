@@ -8,6 +8,19 @@ return {
     "rafamadriz/friendly-snippets",
   },
   event = { "InsertEnter", "CmdlineEnter" },
+  build = function()
+    if vim.env.NVIM_SKIP_AUTO_INSTALL == "1" then
+      return
+    end
+    local ok, dl = pcall(require, "blink.cmp.fuzzy.download")
+    if ok and dl.ensure_downloaded then
+      dl.ensure_downloaded(function(err)
+        if err then
+          vim.notify("blink.cmp Rust binary fallback to Lua: " .. tostring(err), vim.log.levels.WARN)
+        end
+      end)
+    end
+  end,
   opts = {
     enabled = function()
       return not vim.b.bigfile and vim.bo.buftype == "" and vim.bo.filetype ~= "oil"

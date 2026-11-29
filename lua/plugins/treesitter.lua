@@ -10,6 +10,11 @@ return {
       "nvim-treesitter/nvim-treesitter-textobjects",
     },
     opts = {
+      core_parsers = {
+        "c", "cpp", "rust", "go", "gomod", "gowork", "gosum", "python",
+        "lua", "luadoc", "toml", "yaml", "json", "bash", "dockerfile",
+        "markdown", "markdown_inline", "diff", "query", "vim", "vimdoc", "regex",
+      },
       ensure_installed = {
         -- Systems
         "c", "cpp", "rust", "go", "gomod", "gowork", "gosum", "gotmpl",
@@ -32,12 +37,115 @@ return {
       vim.treesitter.language.register("yaml", { "yaml.ansible", "yaml.helm-values", "yaml.docker-compose" })
       vim.treesitter.language.register("bash", { "sh" })
 
+      local install_dir = vim.fn.stdpath("data") .. "/treesitter"
+      local core_marker = install_dir .. "/.core-bootstrapped"
+      -- Neovim skips non-existent runtimepath dirs during initial expansion;
+      -- ensure parser/queries directories exist before nvim-treesitter modifies rtp.
+      vim.fn.mkdir(install_dir .. "/parser", "p")
+      vim.fn.mkdir(install_dir .. "/queries", "p")
       ts.setup({
-        install_dir = vim.fn.stdpath("data") .. "/treesitter",
+        install_dir = install_dir,
       })
+
+      local pending_langs = {}
+      local failed_langs = {}
+
+      local function attach_treesitter(buf)
+        if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" or vim.b[buf].bigfile then
+          return false
+        end
+        if pcall(vim.treesitter.start, buf) and vim.treesitter.highlighter.active[buf] then
+          for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+            vim.wo[win].foldmethod = "expr"
+            vim.wo[win].foldexpr = vim.treesitter.foldexpr
+          end
+          return true
+        end
+        return false
+      end
+
+      local function auto_install_langs(langs, on_done)
+        if vim.env.NVIM_SKIP_AUTO_INSTALL == "1" then
+          return
+        end
+        if #vim.api.nvim_list_uis() == 0 then
+          if vim.v.vim_did_enter == 0 then
+            vim.api.nvim_create_autocmd("UIEnter", {
+              once = true,
+              callback = function()
+                auto_install_langs(langs, on_done)
+              end,
+            })
+          end
+          return
+        end
+        local available = require("nvim-treesitter.parsers")
+        local queued = {}
+        local need_force = false
+        for _, lang in ipairs(langs) do
+          if available[lang] and not pending_langs[lang] and not failed_langs[lang] then
+            local has_parser = #vim.api.nvim_get_runtime_file("parser/" .. lang .. ".*", false) > 0
+            if not has_parser then
+              pending_langs[lang] = true
+              queued[#queued + 1] = lang
+              if vim.uv.fs_stat(install_dir .. "/queries/" .. lang) then
+                need_force = true
+              end
+            end
+          end
+        end
+        if #queued == 0 then
+          if on_done then
+            on_done(true)
+          end
+          return
+        end
+        local task = ts.install(queued, need_force and { force = true } or nil)
+        if not task or not task.await then
+          return
+        end
+        task:await(function(err, ok)
+          vim.schedule(function()
+            local success = err == nil and ok ~= false
+            for _, lang in ipairs(queued) do
+              pending_langs[lang] = nil
+              if not success then
+                failed_langs[lang] = true
+              end
+            end
+            if not success then
+              vim.notify("Tree-sitter parser install warning: " .. tostring(err), vim.log.levels.WARN)
+            else
+              vim.o.rtp = vim.o.rtp
+              for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+                attach_treesitter(buf)
+              end
+            end
+            if on_done then
+              on_done(success)
+            end
+          end)
+        end)
+      end
+
       vim.api.nvim_create_user_command("InstallParsers", function()
         ts.install(opts.ensure_installed)
       end, { desc = "Install the configured Tree-sitter parsers" })
+
+      vim.api.nvim_create_autocmd("User", {
+        pattern = "VeryLazy",
+        once = true,
+        callback = function()
+          if not vim.uv.fs_stat(core_marker) then
+            auto_install_langs(opts.core_parsers, function(ok)
+              if ok then
+                vim.fn.mkdir(install_dir, "p")
+                pcall(vim.fn.writefile, { tostring(os.time()) }, core_marker)
+              end
+            end)
+          end
+        end,
+      })
 
       local group = vim.api.nvim_create_augroup("TreesitterStart", { clear = true })
       vim.api.nvim_create_autocmd("FileType", {
@@ -46,11 +154,9 @@ return {
           if vim.bo[args.buf].buftype ~= "" or vim.b[args.buf].bigfile then
             return
           end
-          if pcall(vim.treesitter.start, args.buf) and vim.treesitter.highlighter.active[args.buf] then
-            for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
-              vim.wo[win].foldmethod = "expr"
-              vim.wo[win].foldexpr = vim.treesitter.foldexpr
-            end
+          if not attach_treesitter(args.buf) then
+            local lang = vim.treesitter.language.get_lang(args.match) or args.match
+            auto_install_langs({ lang })
           end
         end,
       })

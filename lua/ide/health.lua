@@ -2,6 +2,9 @@ local M = {}
 
 function M.check()
   local health = vim.health
+  local toolchain = require("core.toolchain")
+  toolchain.ensure_mason_path()
+
   health.start("Neovim IDE")
   if vim.fn.has("nvim-0.13") == 1 then
     health.ok("Neovim " .. tostring(vim.version()) .. " (vim.pack native)")
@@ -14,6 +17,29 @@ function M.check()
   local pack = package.loaded["core.pack"] and require("core.pack").stats()
   if pack then
     health.info(string.format("vim.pack managed plugins: %d/%d currently loaded", pack.loaded, pack.count))
+  end
+
+  local mason_pkgs = vim.fn.stdpath("data") .. "/mason/packages"
+  if vim.uv.fs_stat(mason_pkgs) then
+    local installed = 0
+    for _, ftype in vim.fs.dir(mason_pkgs) do
+      if ftype == "directory" then
+        installed = installed + 1
+      end
+    end
+    health.ok(string.format("Mason tool directory active (%d packages) → %s", installed, toolchain.MASON_BIN))
+  else
+    health.info("Mason packages directory not populated yet; primary tools auto-install interactively or via :MasonToolsInstall")
+  end
+
+  local blink_dir = package.loaded["core.pack"] and require("core.pack").dir("blink.cmp")
+  if blink_dir then
+    local fuzzy_libs = vim.fn.glob(blink_dir .. "/target/release/*blink_cmp_fuzzy*", false, true)
+    if #fuzzy_libs > 0 then
+      health.ok("blink.cmp Rust fuzzy library ready → " .. fuzzy_libs[1])
+    else
+      health.info("blink.cmp prebuilt Rust fuzzy library not downloaded yet (uses Lua fallback until InsertEnter)")
+    end
   end
 
   local theme = require("core.theme")
@@ -43,14 +69,15 @@ function M.check()
       if path ~= "" then
         health.ok(exe .. " → " .. path)
       else
-        health.warn(exe .. " is missing from PATH", { "See docs/dependencies.md for installation options." })
+        health.warn(exe .. " is missing from PATH", { "Run :MasonToolsInstall or see docs/dependencies.md." })
       end
     end
   end
 
   health.start("Project Python")
   local python = require("languages.python")
-  local root = python.root(vim.api.nvim_buf_get_name(0)) or vim.fn.getcwd()
+  local file = vim.api.nvim_buf_get_name(0)
+  local root = python.root(file) or vim.fn.getcwd()
   local interpreter = python.interpreter(root)
   if interpreter then
     health.info("Interpreter for " .. root .. " → " .. interpreter)
