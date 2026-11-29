@@ -1,16 +1,19 @@
 -- ─── Blink.cmp — Completion Engine ────────────────────────────
+local plain_icons = vim.env.NVIM_PLAIN_ICONS == "1"
+
 return {
   "saghen/blink.cmp",
   version = "1.*",
   dependencies = {
     "rafamadriz/friendly-snippets",
   },
-  -- Load before LSP servers attach so blink capabilities are always advertised.
-  lazy = false,
+  event = { "InsertEnter", "CmdlineEnter" },
   opts = {
+    enabled = function()
+      return not vim.b.bigfile and vim.bo.buftype == "" and vim.bo.filetype ~= "oil"
+    end,
     keymap = {
       preset = "default",
-      -- Custom keymaps (super-tab style + shortcuts)
       ["<C-space>"] = { "show", "show_documentation", "hide_documentation" },
       ["<C-e>"] = { "hide" },
       ["<CR>"] = { "accept", "fallback" },
@@ -25,7 +28,6 @@ return {
     appearance = {
       use_nvim_cmp_as_default = false,
       nerd_font_variant = "mono",
-      -- Kind icons
       kind_icons = {
         Text = "󰉿",
         Method = "󰊕",
@@ -69,7 +71,7 @@ return {
         draw = {
           treesitter = { "lsp" },
           columns = {
-            { "kind_icon" },
+            { plain_icons and "kind" or "kind_icon" },
             { "label", "label_description", gap = 1 },
             { "source_name" },
           },
@@ -83,8 +85,19 @@ return {
           winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder",
         },
       },
-      ghost_text = {
-        enabled = true,
+      list = { selection = { preselect = false, auto_insert = false } },
+    },
+
+    cmdline = {
+      enabled = true,
+      keymap = { preset = "cmdline" },
+      completion = {
+        list = { selection = { preselect = false, auto_insert = false } },
+        menu = {
+          auto_show = function()
+            return vim.fn.getcmdtype() == ":"
+          end,
+        },
       },
     },
 

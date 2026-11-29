@@ -1,6 +1,5 @@
--- ─── Extra Editing Plugins ────────────────────────────────────
 return {
-  -- Autopairs — auto close brackets, quotes, etc.
+  -- ─── Autopairs ───────────────────────────────────────────────
   {
     "windwp/nvim-autopairs",
     event = "InsertEnter",
@@ -28,7 +27,7 @@ return {
     },
   },
 
-  -- Surround — ys/ds/cs motions (mini.surround, treesitter-aware)
+  -- ─── Surround ────────────────────────────────────────────────
   {
     "echasnovski/mini.surround",
     version = "*",
@@ -47,22 +46,7 @@ return {
     },
   },
 
-  -- Trouble — pretty diagnostics list (v3 API)
-  {
-    "folke/trouble.nvim",
-    cmd = { "Trouble" },
-    keys = {
-      { "<leader>xx", "<cmd>Trouble diagnostics toggle<cr>", desc = "Diagnostics (Trouble)" },
-      { "<leader>xX", "<cmd>Trouble diagnostics toggle filter.buf=0<cr>", desc = "Buffer diagnostics (Trouble)" },
-      { "<leader>xs", "<cmd>Trouble symbols toggle focus=false<cr>", desc = "Symbols (Trouble)" },
-      { "<leader>xl", "<cmd>Trouble lsp toggle focus=false win.position=right<cr>", desc = "LSP references (Trouble)" },
-      { "<leader>xL", "<cmd>Trouble loclist toggle<cr>", desc = "Location list (Trouble)" },
-      { "<leader>xQ", "<cmd>Trouble qflist toggle<cr>", desc = "Quickfix list (Trouble)" },
-    },
-    opts = {},
-  },
-
-  -- Mini.ai — enhanced text objects
+  -- ─── Text Objects ────────────────────────────────────────────
   {
     "echasnovski/mini.ai",
     version = "*",
@@ -87,17 +71,36 @@ return {
     end,
   },
 
-  -- Persistence — session management
+  -- ─── Motion Trainers (Opt-in) ────────────────────────────────
   {
-    "folke/persistence.nvim",
-    event = "BufReadPre",
+    "m4xshen/hardtime.nvim",
+    dependencies = { "MunifTanjim/nui.nvim", "nvim-lua/plenary.nvim" },
+    cmd = { "Hardtime" },
     keys = {
-      { "<leader>qs", function() require("persistence").load() end, desc = "Restore session" },
-      { "<leader>ql", function() require("persistence").load({ last = true }) end, desc = "Restore last session" },
-      { "<leader>qd", function() require("persistence").stop() end, desc = "Don't save current session" },
+      { "<leader>uh", function() require("hardtime").toggle() end, desc = "Toggle Hardtime (motion trainer)" },
     },
     opts = {
-      options = { "buffers", "curdir", "tabpages", "winsize", "help", "globals", "skiprtp" },
+      enabled = false,
+      max_count = 3,
+      disabled_filetypes = {
+        "qf", "netrw", "NvimTree", "lazy", "mason", "oil",
+        "snacks_dashboard", "snacks_picker_input", "snacks_picker_list",
+        "dashboard", "trouble", "harpoon", "help", "undotree",
+        "dap-view", "dap-view-term", "dap-repl",
+      },
+      disabled_buftypes = { "nofile", "prompt", "quickfix", "terminal" },
+    },
+  },
+
+  {
+    "tris203/precognition.nvim",
+    cmd = { "Precognition" },
+    keys = {
+      { "<leader>up", function() require("precognition").toggle() end, desc = "Toggle Precognition (motion guide)" },
+    },
+    opts = {
+      start_visible = false,
+      show_blank = true,
     },
   },
 }

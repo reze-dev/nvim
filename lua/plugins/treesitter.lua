@@ -1,89 +1,57 @@
--- ─── Treesitter — Syntax Highlighting (nvim-treesitter `main` API) ──
+-- ─── Treesitter (nvim-treesitter `main` API) ────────────────────
 return {
   {
     "nvim-treesitter/nvim-treesitter",
     branch = "main",
     build = ":TSUpdate",
-    event = { "BufReadPost", "BufNewFile", "VeryLazy" },
-    cmd = { "TSUpdate", "TSInstall", "TSUninstall" },
+    event = { "BufReadPre", "BufNewFile", "VeryLazy" },
+    cmd = { "TSUpdate", "TSInstall", "TSUninstall", "InstallParsers" },
     dependencies = {
-      -- Kept for the new main-compatible move/swap/select modules.
       "nvim-treesitter/nvim-treesitter-textobjects",
     },
     opts = {
       ensure_installed = {
         -- Systems
-        "c",
-        "cpp",
-        "rust",
-        "go",
-        "gomod",
-        "gowork",
-        "gosum",
-        "gotmpl",
-        "llvm",
-        "make",
-        "cmake",
-        "zig",
-        "python",
-        "lua",
-        "luadoc",
-        "luap",
+        "c", "cpp", "rust", "go", "gomod", "gowork", "gosum", "gotmpl",
+        "llvm", "make", "cmake", "zig", "python", "lua", "luadoc", "luap",
         -- Web
-        "javascript",
-        "typescript",
-        "tsx",
-        "html",
-        "css",
-        "scss",
+        "javascript", "typescript", "tsx", "html", "css", "scss",
         -- Data
-        "json",
-        "json5",
-        "yaml",
-        "toml",
-        "xml",
-        -- Config
-        "nix",
-        "fish",
-        "bash",
-        "dockerfile",
-        "hcl",
-        "terraform",
+        "json", "json5", "yaml", "toml", "xml",
+        -- Config & Infrastructure
+        "nix", "fish", "bash", "dockerfile", "hcl", "terraform",
         -- Docs
-        "markdown",
-        "markdown_inline",
-        "vimdoc",
-        "vim",
-        "regex",
+        "markdown", "markdown_inline", "vimdoc", "vim", "regex",
         -- Other
-        "query",
-        "diff",
-        "gitcommit",
-        "gitignore",
-        "git_rebase",
-        "sql",
-        "printf",
+        "query", "diff", "gitcommit", "gitignore", "git_rebase", "sql", "printf",
       },
     },
     config = function(_, opts)
       local ts = require("nvim-treesitter")
       vim.treesitter.language.register("json5", "jsonc")
-      -- install_dir keeps parsers out of the plugin dir (survives updates)
+      vim.treesitter.language.register("yaml", { "yaml.ansible", "yaml.helm-values", "yaml.docker-compose" })
+      vim.treesitter.language.register("bash", { "sh" })
+
       ts.setup({
         install_dir = vim.fn.stdpath("data") .. "/treesitter",
       })
-      ts.install(opts.ensure_installed or {})
+      vim.api.nvim_create_user_command("InstallParsers", function()
+        ts.install(opts.ensure_installed)
+      end, { desc = "Install the configured Tree-sitter parsers" })
 
-      -- Start highlighting per buffer.
-      -- Big files are guarded by the BigFile autocmd (sets b.bigfile).
       local group = vim.api.nvim_create_augroup("TreesitterStart", { clear = true })
       vim.api.nvim_create_autocmd("FileType", {
         group = group,
         callback = function(args)
-          if vim.b[args.buf].bigfile then
+          if vim.bo[args.buf].buftype ~= "" or vim.b[args.buf].bigfile then
             return
           end
-          pcall(vim.treesitter.start, args.buf)
+          if pcall(vim.treesitter.start, args.buf) and vim.treesitter.highlighter.active[args.buf] then
+            for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
+              vim.wo[win].foldmethod = "expr"
+              vim.wo[win].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+            end
+          end
         end,
       })
 

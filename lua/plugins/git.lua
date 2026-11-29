@@ -35,6 +35,9 @@ return {
         col = 1,
       },
       on_attach = function(bufnr)
+        if vim.b[bufnr].bigfile then
+          return false
+        end
         local gs = package.loaded.gitsigns
 
         local function map(mode, l, r, opts)
@@ -43,7 +46,6 @@ return {
           vim.keymap.set(mode, l, r, opts)
         end
 
-        -- Navigation
         map("n", "]g", function()
           if vim.wo.diff then
             vim.cmd.normal({ "]c", bang = true })
@@ -60,7 +62,6 @@ return {
           end
         end, { desc = "Previous git hunk" })
 
-        -- Actions
         map("n", "<leader>gs", gs.stage_hunk, { desc = "Git: stage hunk" })
         map("n", "<leader>gr", gs.reset_hunk, { desc = "Git: reset hunk" })
         map("v", "<leader>gs", function() gs.stage_hunk({ vim.fn.line("."), vim.fn.line("v") }) end, { desc = "Git: stage hunk" })
@@ -74,7 +75,6 @@ return {
         map("n", "<leader>gd", gs.diffthis, { desc = "Git: diff this" })
         map("n", "<leader>gD", function() gs.diffthis("~") end, { desc = "Git: diff this ~" })
 
-        -- Text object
         map({ "o", "x" }, "ih", ":<C-U>Gitsigns select_hunk<cr>", { desc = "Select git hunk" })
       end,
     },

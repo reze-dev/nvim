@@ -5,58 +5,42 @@
   ╚══════════════════════════════════════════════════════════════╝
 --]]
 
--- Set leader key before anything else
 vim.g.mapleader = " "
 vim.g.maplocalleader = " "
 
--- Disable netrw (we use oil.nvim)
+vim.loader.enable()
+
+-- Disable unused builtin plugins early before runtime/lazy initialization.
 vim.g.loaded_netrw = 1
 vim.g.loaded_netrwPlugin = 1
+vim.g.loaded_remote_plugins = 1
+vim.g.loaded_spellfile_plugin = 1
+vim.g.loaded_nvim_dir_plugin = 1
+vim.g.loaded_nvim_net_plugin = 1
+vim.g.loaded_nvim_zip_plugin = 1
 
--- ─── Bootstrap lazy.nvim ──────────────────────────────────────
-local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-if not vim.uv.fs_stat(lazypath) then
-  local out = vim.fn.system({
-    "git",
-    "clone",
-    "--filter=blob:none",
-    "https://github.com/folke/lazy.nvim.git",
-    "--branch=stable",
-    lazypath,
-  })
-  if vim.v.shell_error ~= 0 then
-    vim.api.nvim_echo({
-      { "Failed to clone lazy.nvim:\n", "ErrorMsg" },
-      { out, "WarningMsg" },
-      { "\nPress any key to exit..." },
-    }, true, {})
-    vim.fn.getchar()
-    os.exit(1)
-  end
-end
-vim.opt.rtp:prepend(lazypath)
-
--- ─── Load core configuration ──────────────────────────────────
 require("core.options")
 require("core.keymaps")
 require("core.autocmds")
 
--- ─── Initialize lazy.nvim ─────────────────────────────────────
+if not require("core.bootstrap").setup() then
+  return
+end
+
 require("lazy").setup({
-  spec = {
-    { import = "plugins" },
-  },
+  spec = require("plugins"),
   defaults = {
     lazy = false,
     version = false,
   },
   install = {
-    colorscheme = { "base46-rosepin", "habamax" },
+    missing = vim.env.NVIM_BOOTSTRAP == "1",
+    colorscheme = { "habamax" },
   },
-  checker = {
-    enabled = true,
-    notify = false,
+  pkg = {
+    enabled = false,
   },
+  checker = { enabled = false },
   change_detection = {
     notify = false,
   },
@@ -66,13 +50,26 @@ require("lazy").setup({
   performance = {
     rtp = {
       disabled_plugins = {
+        "2html_plugin",
+        "dir",
+        "getscript",
+        "getscriptPlugin",
         "gzip",
+        "logipat",
         "matchit",
         "matchparen",
+        "net",
         "netrwPlugin",
+        "rplugin",
+        "rrhelper",
+        "spellfile",
+        "spellfile_plugin",
         "tarPlugin",
         "tohtml",
         "tutor",
+        "vimball",
+        "vimballPlugin",
+        "zip",
         "zipPlugin",
       },
     },

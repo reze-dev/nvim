@@ -1,19 +1,11 @@
--- ─── LSP Configuration (Neovim 0.12+ native API) ─────────────
+-- ─── LSP & Optional External Tooling ─────────────────────────
 return {
-  -- nvim-lspconfig provides the default configs catalog
-  {
-    "neovim/nvim-lspconfig",
-    lazy = true, -- loaded as a catalog, not via setup()
-  },
-
-  -- Mason for LSP server management
-  -- NOTE: On NixOS, Mason-installed binaries may fail due to glibc.
-  --       If so, install LSPs via nix and remove from ensure_installed.
   {
     "mason-org/mason.nvim",
-    cmd = "Mason",
+    cmd = { "Mason", "MasonInstall", "MasonUpdate", "MasonUninstall" },
     build = ":MasonUpdate",
     opts = {
+      PATH = "append",
       ui = {
         border = "rounded",
         icons = {
@@ -25,165 +17,58 @@ return {
     },
   },
   {
-    "mason-org/mason-lspconfig.nvim",
-    event = { "BufReadPre", "BufNewFile" },
-    dependencies = {
-      "mason-org/mason.nvim",
-      "neovim/nvim-lspconfig",
+    "WhoIsSethDaniel/mason-tool-installer.nvim",
+    dependencies = { "mason-org/mason.nvim" },
+    cmd = {
+      "MasonToolsInstall", "MasonToolsInstallSync",
+      "MasonToolsUpdate", "MasonToolsUpdateSync", "MasonToolsClean",
     },
-    opts = {
-      ensure_installed = {
-        "lua_ls",
-        "basedpyright",
-        "gopls",
-        "ts_ls",
-        "html",
-        "cssls",
-        "jsonls",
-        "yamlls",
-        "dockerls", -- Dockerfile
-        "docker_compose_language_service", -- compose YAML
-        "terraformls", -- HashiCorp Configuration Language
-        "taplo", -- TOML
-        "zls", -- Zig
-        -- NOTE: rust-analyzer is NOT here — handled by rustaceanvim
-        -- NOTE: clangd is NOT here on NixOS (use system clangd); add it
-        -- here on other distros if you want Mason to own it.
-      },
-      automatic_enable = { exclude = { "rust_analyzer" } },
-    },
-    config = function(_, opts)
-      require("mason-lspconfig").setup(opts)
-
-      -- ── Diagnostic configuration ──
-      vim.diagnostic.config({
-        underline = true,
-        update_in_insert = false,
-        virtual_text = {
-          spacing = 4,
-          source = "if_many",
-          prefix = "●",
-        },
-        severity_sort = true,
-        float = {
-          focusable = true,
-          style = "minimal",
-          border = "rounded",
-          source = true,
-          header = "",
-          prefix = "",
-        },
-        signs = {
-          text = {
-            [vim.diagnostic.severity.ERROR] = " ",
-            [vim.diagnostic.severity.WARN] = " ",
-            [vim.diagnostic.severity.HINT] = "󰌵 ",
-            [vim.diagnostic.severity.INFO] = " ",
-          },
-        },
-      })
-
-      -- ── LspAttach autocommand (replaces on_attach) ──
-      vim.api.nvim_create_autocmd("LspAttach", {
-        group = vim.api.nvim_create_augroup("UserLspConfig", { clear = true }),
-        callback = function(ev)
-          local bufnr = ev.buf
-          local client = vim.lsp.get_client_by_id(ev.data.client_id)
-          if not client then
-            return
-          end
-
-          local map = function(keys, func, desc, mode)
-            mode = mode or "n"
-            vim.keymap.set(mode, keys, func, { buffer = bufnr, desc = "LSP: " .. desc })
-          end
-
-          -- Navigation
-          map("gd", vim.lsp.buf.definition, "Go to definition")
-          map("gD", vim.lsp.buf.declaration, "Go to declaration")
-          map("gr", vim.lsp.buf.references, "Go to references")
-          map("gi", vim.lsp.buf.implementation, "Go to implementation")
-          map("<leader>D", vim.lsp.buf.type_definition, "Type definition")
-          map("<leader>li", vim.lsp.buf.incoming_calls, "Incoming calls")
-          map("<leader>lo", vim.lsp.buf.outgoing_calls, "Outgoing calls")
-
-          -- Info
-          map("K", vim.lsp.buf.hover, "Hover documentation")
-          map("<C-S-k>", vim.lsp.buf.signature_help, "Signature help", { "n", "i" })
-
-          -- Actions
-          map("<leader>ca", vim.lsp.buf.code_action, "Code action", { "n", "v" })
-          map("<leader>rn", vim.lsp.buf.rename, "Rename symbol")
-          map("<F2>", vim.lsp.buf.rename, "Rename symbol")
-
-          -- Diagnostics
-          map("<leader>ld", vim.diagnostic.open_float, "Line diagnostics")
-          map("[d", function()
-            vim.diagnostic.jump({ count = -1, float = true })
-          end, "Previous diagnostic")
-          map("]d", function()
-            vim.diagnostic.jump({ count = 1, float = true })
-          end, "Next diagnostic")
-          map("[e", function()
-            vim.diagnostic.jump({ count = -1, float = true, severity = vim.diagnostic.severity.ERROR })
-          end, "Previous error")
-          map("]e", function()
-            vim.diagnostic.jump({ count = 1, float = true, severity = vim.diagnostic.severity.ERROR })
-          end, "Next error")
-
-          -- Workspace
-          map("<leader>lwa", vim.lsp.buf.add_workspace_folder, "Add workspace folder")
-          map("<leader>lwr", vim.lsp.buf.remove_workspace_folder, "Remove workspace folder")
-          map("<leader>lwl", function()
-            print(vim.inspect(vim.lsp.buf.list_workspace_folders()))
-          end, "List workspace folders")
-
-          -- Inlay hints (Neovim 0.10+)
-          if client:supports_method("textDocument/inlayHint", bufnr) then
-            vim.lsp.inlay_hint.enable(true, { bufnr = bufnr })
-            map("<leader>lh", function()
-              vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = bufnr }), { bufnr = bufnr })
-            end, "Toggle inlay hints")
-          end
-
-          -- Codelens
-          if client:supports_method("textDocument/codeLens", bufnr) then
-            map("<leader>ll", vim.lsp.codelens.run, "Run codelens")
-            map("<leader>lL", function()
-              vim.lsp.codelens.enable(true, { bufnr = bufnr })
-            end, "Refresh codelens")
-          end
-
-          if client:supports_method("textDocument/documentHighlight", bufnr) then
-            local group = vim.api.nvim_create_augroup("LspDocumentHighlight", { clear = false })
-            vim.api.nvim_clear_autocmds({ group = group, buffer = bufnr })
-            vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
-              group = group,
-              buffer = bufnr,
-              callback = vim.lsp.buf.document_highlight,
-            })
-            vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "BufLeave" }, {
-              group = group,
-              buffer = bufnr,
-              callback = vim.lsp.buf.clear_references,
-            })
-          end
-        end,
-      })
-
-      -- ── Capabilities (blink.cmp integration) ──
-      local capabilities = vim.lsp.protocol.make_client_capabilities()
-      local ok, blink = pcall(require, "blink.cmp")
-      if ok then
-        capabilities = blink.get_lsp_capabilities(capabilities)
+    opts = function()
+      local mason_bin = vim.fn.stdpath("data") .. "/mason/bin"
+      local packages = {
+        { "lua-language-server" }, { "basedpyright", "basedpyright-langserver" }, { "gopls" },
+        { "typescript-language-server" }, { "html-lsp", "vscode-html-language-server" },
+        { "css-lsp", "vscode-css-language-server" }, { "json-lsp", "vscode-json-language-server" },
+        { "yaml-language-server" }, { "dockerfile-language-server", "docker-langserver" },
+        { "docker-compose-language-service", "docker-compose-langserver" },
+        { "zls" }, { "bash-language-server" }, { "shellcheck" },
+        { "stylua" }, { "ruff" }, { "shfmt" }, { "taplo" }, { "nixfmt" },
+        { "prettier" }, { "clang-format" }, { "gofumpt" }, { "goimports" }, { "golangci-lint" },
+        { "yamllint" }, { "hadolint" }, { "tflint" }, { "terraform" }, { "terraform-ls" },
+        { "delve", "dlv" }, { "codelldb" }, { "debugpy", "debugpy-adapter" },
+      }
+      local ensure_installed = {}
+      for _, package in ipairs(packages) do
+        local command = package[2] or package[1]
+        ensure_installed[#ensure_installed + 1] = {
+          package[1],
+          condition = function()
+            local path = vim.fn.exepath(command)
+            return path == "" or vim.fs.relpath(mason_bin, path) ~= nil
+          end,
+        }
       end
+      return { run_on_start = false, auto_update = false, ensure_installed = ensure_installed }
+    end,
+  },
+  {
+    "neovim/nvim-lspconfig",
+    event = "FileType " .. table.concat({
+      "rust", "c", "cpp", "objc", "objcpp", "cuda", "proto", "lua", "python",
+      "go", "gomod", "gowork", "gotmpl", "javascript", "javascriptreact",
+      "typescript", "typescriptreact", "html", "css", "scss", "less", "json", "jsonc",
+      "yaml", "yaml.docker-compose", "yaml.ansible", "yaml.helm-values", "helm", "dockerfile",
+      "terraform", "terraform-vars", "hcl", "toml", "zig", "zir", "sh", "bash", "nix",
+      "xml", "xsd", "xsl", "xslt", "svg", "cmake", "markdown", "markdown.mdx", "groovy",
+    }, ","),
+    config = function()
+      local core = require("core.lsp")
+      core.setup()
 
-      -- Shared defaults for every server (Neovim 0.12 wildcard config).
+      local capabilities = core.capabilities()
       vim.lsp.config("*", { capabilities = capabilities })
 
-      -- ── Server configurations using vim.lsp.config (Neovim 0.12+) ──
-
-      -- Clangd (C/C++): single table so blink caps + offsetEncoding merge.
+      -- Clangd (C/C++)
       vim.lsp.config("clangd", {
         capabilities = vim.tbl_deep_extend("force", capabilities, {
           offsetEncoding = { "utf-16", "utf-8" },
@@ -229,16 +114,28 @@ return {
         },
       })
 
+      require("languages.python").setup()
+      require("languages.go").setup()
+
       -- Python — basedpyright
       vim.lsp.config("basedpyright", {
+        root_dir = function(bufnr, on_dir)
+          on_dir(require("languages.python").root(vim.api.nvim_buf_get_name(bufnr)))
+        end,
+        before_init = function(_, config)
+          local interpreter = require("languages.python").interpreter(config.root_dir or vim.fn.getcwd())
+          if interpreter then
+            config.settings = vim.tbl_deep_extend("force", config.settings, { python = { pythonPath = interpreter } })
+          end
+        end,
         settings = {
           basedpyright = {
             analysis = {
               typeCheckingMode = "standard",
               autoImportCompletions = true,
               diagnosticSeverityOverrides = {
-                reportUnusedImport = "information",
-                reportUnusedVariable = "information",
+                reportUnusedImport = "none",
+                reportUnusedVariable = "none",
               },
             },
           },
@@ -285,10 +182,6 @@ return {
         },
       })
 
-      -- TypeScript (empty = use lspconfig defaults)
-      -- HTML (empty = use lspconfig defaults)
-      -- CSS (empty = use lspconfig defaults)
-
       -- JSON
       vim.lsp.config("jsonls", {
         settings = {
@@ -298,39 +191,24 @@ return {
         },
       })
 
-      -- YAML
+      -- YAML (disjoint from ansiblels, helm_ls, and docker-compose)
       vim.lsp.config("yamlls", {
-        settings = {
-          yaml = {
-            schemaStore = {
-              enable = true,
-              url = "https://www.schemastore.org/api/json/catalog.json",
-            },
-            schemas = {},
-            validate = true,
-            format = { enable = true },
-          },
-        },
+        filetypes = { "yaml" },
+        settings = require("languages.infrastructure").yaml_settings(),
       })
 
-      -- TOML (taplo: empty = use lspconfig defaults)
-
-      -- Zig — zls
+      -- Zig
       vim.lsp.config("zls", {
         filetypes = { "zig", "zir" },
         root_markers = { "build.zig.zon", "build.zig", "zig-out", "compile_commands.json" },
       })
 
-      -- Dockerfile — docker-language-server, zero-config (lspconfig defaults)
-      -- docker-compose files — docker-compose-language-service (lspconfig defaults)
-
-      -- Terraform / Terraform vars — terraform-ls
+      -- Terraform / HCL
       vim.lsp.config("terraformls", {
         filetypes = { "terraform", "terraform-vars", "hcl" },
       })
 
-      -- Enable all servers
-      vim.lsp.enable({
+      core.enable({
         "clangd",
         "lua_ls",
         "basedpyright",
@@ -345,6 +223,14 @@ return {
         "terraformls",
         "taplo",
         "zls",
+        "bashls",
+        "nil_ls",
+        "ansiblels",
+        "helm_ls",
+        "lemminx",
+        "cmake",
+        "marksman",
+        "groovyls",
       })
     end,
   },
