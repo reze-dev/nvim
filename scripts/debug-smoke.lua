@@ -1,5 +1,5 @@
 local ok, err = xpcall(function()
-  require("lazy").load({ plugins = { "nvim-dap", "lualine.nvim" } })
+  require("core.pack").load({ "nvim-dap", "lualine.nvim" })
   local dap = require("dap")
   local ft = vim.bo.filetype
   local file = vim.api.nvim_buf_get_name(0)

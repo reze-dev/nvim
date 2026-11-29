@@ -7,7 +7,7 @@ fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
 export XDG_DATA_HOME="$fixture/data" XDG_STATE_HOME="$fixture/state" NVIM_SMOKE_ROOT="$fixture" NVIM_SMOKE_CONFIG="$config"
 mkdir -p "$XDG_DATA_HOME/nvim" "$fixture/project/sub" "$fixture/other"
-for dir in lazy mason treesitter; do
+for dir in site mason treesitter; do
   if [ -d "$data/$dir" ]; then
     ln -s -- "$data/$dir" "$XDG_DATA_HOME/nvim/$dir"
   fi

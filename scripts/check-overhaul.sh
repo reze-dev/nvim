@@ -18,9 +18,9 @@ if [ ! -e "$XDG_CONFIG_HOME/nvim" ]; then
   mkdir -p "$XDG_CONFIG_HOME"
   ln -s "$config" "$XDG_CONFIG_HOME/nvim"
 fi
-if [ ! -e "$XDG_DATA_HOME/nvim/lazy" ] && [ -d "$data/lazy" ]; then
+if [ ! -e "$XDG_DATA_HOME/nvim/site" ] && [ -d "$data/site" ]; then
   mkdir -p "$XDG_DATA_HOME/nvim"
-  ln -s "$data/lazy" "$XDG_DATA_HOME/nvim/lazy"
+  ln -s "$data/site" "$XDG_DATA_HOME/nvim/site"
   [ -d "$data/treesitter" ] && ln -s "$data/treesitter" "$XDG_DATA_HOME/nvim/treesitter"
 fi
 

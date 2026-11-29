@@ -1,11 +1,12 @@
 local function check()
-  local config = require("lazy.core.config")
-  local lock = vim.json.decode(table.concat(vim.fn.readfile(config.options.lockfile), "\n"))
+  local pack = require("core.pack")
+  local lock = vim.json.decode(table.concat(vim.fn.readfile(vim.go.packlockfile), "\n")).plugins or {}
+  local specs = pack.list()
   local changed = {}
-  for name, spec in pairs(config.plugins) do
+  for name, spec in pairs(specs) do
     local entry = lock[name]
-    local result = vim.system({ "git", "-C", spec.dir, "rev-parse", "HEAD" }, { text = true }):wait()
-    if not entry or result.code ~= 0 or vim.trim(result.stdout) ~= entry.commit then
+    local result = spec.path and vim.system({ "git", "-C", spec.path, "rev-parse", "HEAD" }, { text = true }):wait()
+    if not entry or not result or result.code ~= 0 or vim.trim(result.stdout) ~= entry.rev then
       changed[#changed + 1] = name
     end
     lock[name] = nil
@@ -15,7 +16,7 @@ local function check()
   end
   table.sort(changed)
   assert(#changed == 0, "Plugin checkout differs from lockfile: " .. table.concat(changed, ", "))
-  print(("Verified %d pinned plugin checkouts"):format(vim.tbl_count(config.plugins)))
+  print(("Verified %d pinned plugin checkouts"):format(vim.tbl_count(specs)))
 end
 
 local ok, err = xpcall(check, debug.traceback)

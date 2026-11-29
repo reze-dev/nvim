@@ -7,7 +7,7 @@ local function check()
   end
 
   edit(root .. "/sub/one.txt")
-  require("lazy").load({ plugins = { "harpoon", "lualine.nvim" } })
+  require("core.pack").load({ "harpoon", "lualine.nvim" })
   local harpoon = require("core.harpoon")
   if vim.env.NVIM_SMOKE_RESTART == "1" then
     assert(harpoon.list():get(1).value == "sub/renamed.txt", "Project marks did not persist")

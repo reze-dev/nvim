@@ -51,7 +51,7 @@ local function check_infrastructure_filetypes()
     assert(vim.bo.filetype == item[2], ("Filetype mismatch for %s: expected %s, got %s"):format(item[1], item[2], vim.bo.filetype))
   end
   -- Verify yaml server filetypes remain strictly disjoint.
-  require("lazy").load({ plugins = { "nvim-lspconfig" } })
+  require("core.pack").load({ "nvim-lspconfig" })
   local yamlls_fts = vim.lsp.config.yamlls.filetypes
   assert(#yamlls_fts == 1 and yamlls_fts[1] == "yaml", "yamlls must only attach to plain yaml")
   print("[PASS] Infrastructure filetype routing and disjoint LSP config")
@@ -60,7 +60,7 @@ end
 local function check_harpoon_oil_lualine()
   local root = vim.env.NVIM_SMOKE_ROOT .. "/navproj"
   vim.cmd.edit(vim.fn.fnameescape(root .. "/alpha.txt"))
-  require("lazy").load({ plugins = { "harpoon", "lualine.nvim" } })
+  require("core.pack").load({ "harpoon", "lualine.nvim" })
   local harpoon = require("core.harpoon")
   local list = harpoon.list()
   list:add()
@@ -107,7 +107,7 @@ local function check_gdb_dap_and_run()
 
   -- Test native GDB DAP session
   vim.cmd.edit(vim.fn.fnameescape(cdir .. "/main.c"))
-  require("lazy").load({ plugins = { "nvim-dap", "lualine.nvim" } })
+  require("core.pack").load({ "nvim-dap", "lualine.nvim" })
   local dap = require("dap")
   vim.api.nvim_win_set_cursor(0, { 4, 0 })
   dap.toggle_breakpoint()

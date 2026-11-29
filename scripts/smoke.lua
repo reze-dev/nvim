@@ -1,6 +1,6 @@
 -- Run inside a fresh Neovim instance with the normal configuration loaded.
 local function check()
-  require("lazy").load({ plugins = { "neotest", "harpoon", "nvim-dap" } })
+  require("core.pack").load({ "neotest", "harpoon", "nvim-dap" })
   local adapters = {}
   for _, adapter in ipairs(require("neotest.config").adapters) do
     assert(type(adapter.discover_positions) == "function", adapter.name)
@@ -12,7 +12,7 @@ local function check()
 
   local list = require("harpoon"):list()
   assert(type(list:length()) == "number", "Harpoon list unavailable")
-  require("lazy").load({ plugins = { "lualine.nvim", "oil.nvim", "snacks.nvim" } })
+  require("core.pack").load({ "lualine.nvim", "oil.nvim", "snacks.nvim" })
   local themes = vim.fn.getcompletion("base46-", "color")
   assert(#themes > 10, "Base46 catalogue is missing")
   for _, theme in ipairs(themes) do

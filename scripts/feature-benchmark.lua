@@ -27,7 +27,7 @@ local function measure()
       end)
     end, 1), "DAP View did not open")
   elseif feature == "statusline" then
-    require("lazy").load({ plugins = { "lualine.nvim" } })
+    require("core.pack").load({ "lualine.nvim" })
     local opts = { winid = vim.api.nvim_get_current_win() }
     local statusline
     local filename = vim.fn.expand("%:t")
