@@ -4,7 +4,7 @@ Install tools for the ecosystems you develop in; plugin revisions and external b
 
 | Area | Tools |
 | --- | --- |
-| Editor & search | Neovim 0.12+, Git, `ripgrep` (`rg`), `fd`. Optional Nerd Font (`NVIM_PLAIN_ICONS=1` selects ASCII fallbacks). Wayland/X11 clipboard helper (`wl-copy`/`xclip`). Trash backend for Oil deletions. |
+| Editor & search | Neovim 0.13+ (`vim.pack`, `vim.hl.hl_op`, function `foldexpr`), Git, `ripgrep` (`rg`), `fd`. Optional Nerd Font (`NVIM_PLAIN_ICONS=1` selects ASCII fallbacks). Wayland/X11 clipboard helper (`wl-copy`/`xclip`). Trash backend for Oil deletions. |
 | Tree-sitter builders | Tree-sitter CLI, C compiler (`gcc`/`clang`), archive/fetch tools (`curl`/`tar`) per `:checkhealth nvim-treesitter`. Run `:InstallParsers` explicitly. |
 | Go | `go`, `gopls`, Delve (`dlv`), `goimports`, `gofumpt`/`gofmt`; optional `golangci-lint`, `gomodifytags`, `impl`, `iferr`. |
 | Python | `python3` or `uv`, `basedpyright` (`basedpyright-langserver`), `ruff`, `debugpy-adapter` (or `debugpy` in project venv). `pytest` inside projects that run Python tests. |
@@ -18,7 +18,7 @@ Install tools for the ecosystems you develop in; plugin revisions and external b
 
 ## Health checks and rollback
 
-1. Run `:checkhealth ide` to inspect Base46 cache status, active language executables, Python/Go/Rust/C resolvers and debugger adapters (`delve`, `codelldb`, `gdb -i dap`, `debugpy`).
+1. Run `:checkhealth ide` and `:checkhealth vim.pack` to inspect Base46 cache status, native `vim.pack` plugin state, active language executables, Python/Go/Rust/C resolvers and debugger adapters (`delve`, `codelldb`, `gdb -i dap`, `debugpy`).
 2. Run `:checkhealth vim.lsp` from an open source file and `:ConformInfo` for active formatter chains.
-3. Run `:Lazy profile` / `:Lazy restore` for plugin timing and lockfile alignment; run `:Base46Compile` to rebuild theme bytecode caches.
+3. Run `:PackStatus`, `:PackUpdate`, `:PackRestore`, and `:PackClean` for plugin management and `nvim-pack-lock.json` alignment; run `:Base46Compile` to rebuild theme bytecode caches.
 4. Keep an isolated baseline checkout (`791ebcc`) in a separate directory launched with separate `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` if evaluating side-by-side.

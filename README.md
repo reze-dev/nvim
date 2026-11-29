@@ -4,13 +4,11 @@ Neovim IDE for Go, Python, Rust, C and C++. Harpoon v2 holds the per-project wor
 
 ## Setup
 
-Use Neovim 0.12 or newer and Git. Place this checkout at `~/.config/nvim` or under a separate `NVIM_APPNAME` for an isolated install.
+Use Neovim 0.13 (for built-in `vim.pack`, native Lua function options, and `vim.hl.hl_op`) and Git. Place this checkout at `~/.config/nvim` or under a separate `NVIM_APPNAME`.
 
-```sh
-./scripts/bootstrap.sh
-```
+On first launch, Neovim's built-in `vim.pack` automatically clones all 45 locked plugins from [`nvim-pack-lock.json`](nvim-pack-lock.json) into `stdpath("data")/site/pack/core/opt/`—no separate bootstrap script required. Subsequent warm launches load in ~17–24 ms. Use `:PackStatus`, `:PackUpdate`, `:PackRestore`, and `:PackClean` (`Space L` opens status) to manage plugins.
 
-After installing the pinned plugins, open Neovim and run `:InstallParsers`. Install language servers, formatters and debuggers through your system or project toolchain; `:MasonToolsInstall` and `:MasonInstall NAME` remain optional explicit helpers. Project Python environments and the inherited `PATH` take precedence in the editor. See [the dependency guide](docs/dependencies.md) for tool names and installation boundaries.
+After plugins finish installing on first open, run `:InstallParsers`. Install language servers, formatters and debuggers through your system or project toolchain; `:MasonToolsInstall` and `:MasonInstall NAME` remain optional explicit helpers. Project Python environments and the inherited `PATH` take precedence in the editor. See [the dependency guide](docs/dependencies.md) for tool names and installation boundaries.
 
 Run `:checkhealth ide` to verify executable resolution, Base46 bytecode cache health and language integrations, `:checkhealth vim.lsp` from a source buffer, and `:ConformInfo` for active formatters. Verification suites under `scripts/`:
 

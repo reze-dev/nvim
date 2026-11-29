@@ -18,7 +18,7 @@
 | `bd`, `bD` | Close buffer keeping splits, force close buffer keeping splits |
 | `bp`, `bx`, `br`, `bl` | Pin buffer, close others, close right, close left |
 | `qs` (`ss`), `ql` (`sl`), `qd` (`sd`) | Restore session, restore last session, stop saving session |
-| `w`, `qw`, `qq`, `Q`, `L` | Save, close split, quit window, confirm quit all, open Lazy |
+| `w`, `qw`, `qq`, `Q`, `L` | Save, close split, quit window, confirm quit all, `vim.pack` status |
 | `\|`, `-` | Vertical split, horizontal split |
 
 Standalone navigation: `-` opens Oil on parent directory, `Ctrl-e` toggles Harpoon menu, `[h` / `]h` step Harpoon marks, `[b` / `]b` cycle Bufferline, `H` / `L` call `:bprevious` / `:bnext`, `Ctrl-h/j/k/l` move across Neovim splits and tmux panes, and `Ctrl-Arrow` resizes splits.
