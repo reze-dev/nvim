@@ -36,6 +36,7 @@ Inside Harpoon's quick menu: edit lines and `:w` to reorder or delete entries; p
 | `Space lt`, `Space lT`, `Space lk` | Subtypes, supertypes, signature help |
 | `Space ca`, `Space cr` / `rn` / `F2`, `Space ll` | Code action, rename symbol, run codelens |
 | `Space lh` / `ui`, `Space lwa`, `Space lwr`, `Space lwl` | Toggle inlay hints; add, remove or list workspace folders |
+| `Space lp` (Python buffer) | Select project Python interpreter (`:PythonInterpreter`) |
 | `Space ld` / `cd`, `[d` / `]d`, `[e` / `]e` | Line diagnostics, previous/next diagnostic, previous/next error |
 | `Space xx`, `Space xX`, `Space xs`, `Space xl` | Diagnostics, buffer diagnostics, symbols, LSP references (Trouble) |
 | `Space xL`, `Space xQ`, `[q` / `]q` | Location list, quickfix list (Trouble), quickfix traversal |
@@ -69,6 +70,7 @@ Inside Harpoon's quick menu: edit lines and `:w` to reorder or delete entries; p
 | `Space gp`, `gb`, `gB`, `gd`, `gD` | Preview hunk, blame line, toggle inline blame, diff this, diff `~` |
 | `Space gc`, `gH`, `gt`, `gg`, `gl` | Commits, file history, git status, Lazygit, Lazygit log |
 | `Space ut`, `un`, `uh`, `up`, `uw` | Live Base46 theme picker, dismiss notifications, Hardtime, Precognition, trim-whitespace toggle |
+| `Space uu` | Toggle Neovim 0.13 built-in `:Undotree` (`nvim.undotree`, lazy-loaded) |
 | `Space snl`, `snh`, `sna`, `snd` | Last message, notification history, all messages, dismiss notifications |
 | `Space nh` / `Esc`, `Space Ctrl-a` | Clear search highlight, select all |
 | `Ctrl-d/u`, `n/N`, `J`, `Space p` / `Space d` (Visual) | Centered scroll/search, join lines keeping cursor, paste/delete using blackhole register |

@@ -8,12 +8,12 @@ Run `:GoBuildTags tag1,tag2` (or clear with `:GoBuildTags clear`) to set `vim.g.
 
 ## Python
 
-Project interpreter discovery prioritizes `UV_PROJECT_ENVIRONMENT`, `.venv/bin/python`, `venv/bin/python`, `VIRTUAL_ENV`, and finally system `python3`. Basedpyright, `:Run`, `neotest-python` (`pytest`), and `nvim-dap-python` share the active selection; `:PythonInterpreter /path/to/python` switches interpreters for the current project at runtime.
+Project interpreter discovery prioritizes `UV_PROJECT_ENVIRONMENT`, `.venv/bin/python`, `venv/bin/python`, workspace `uv.lock` `.venv`, `VIRTUAL_ENV`, and finally system `python3`. Basedpyright, `:Run`, `neotest-python` (`pytest`), and `nvim-dap-python` share the active selection; `evil-lualine` displays a cached `py:<venv>` badge in project venv buffers. Use `:PythonInterpreter [/path/to/python]` or buffer-local `Space l p` to pick or override the project interpreter interactively.
 
 - `:Run [args...]` runs the active script with arguments.
 - `:Run -m <module> [args...]` executes a package module (`python -m <module> ...`) from project root.
-- Ruff handles formatting (`ruff_format`), import organization (`ruff_organize_imports`), and supplemental linting separately from Basedpyright type checks.
-- Debugging prefers `debugpy-adapter` when installed and automatically falls back to `<project-interpreter> -m debugpy.adapter`.
+- Ruff handles formatting (`ruff_format`), import organization (`ruff_organize_imports`), and supplemental linting separately from Basedpyright type checks, resolving the executable via `.venv/bin/ruff` -> `PATH` -> `mason/bin/ruff`.
+- Debugging runs the target under the selected `.venv` interpreter while choosing the adapter safely via `languages.python.has_debugpy()`: project `python -m debugpy.adapter` when `debugpy` is installed in the venv -> Mason/PATH `debugpy-adapter` -> `uv run --no-sync --with debugpy python -m debugpy.adapter`.
 
 ## Rust
 

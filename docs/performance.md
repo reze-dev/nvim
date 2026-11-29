@@ -2,80 +2,88 @@
 
 ## Method
 
-Comparable measurements were collected on Linux (Fedora 45, x86-64 Ryzen 7 4800H, `schedutil` governor) using Neovim `0.13.0-dev+2226-73d86db043` and LuaJIT `2.1.1767980792`. Both the pre-overhaul baseline (`791ebcc` checkout) and the final Neovim 0.13 `vim.pack` overhaul shared the exact same 45 pinned plugins and fixture directory (`/tmp/agy/test_projects/go_fixture`: Git repo with `go.mod`, `main.go`, and prebuilt binary) under isolated `XDG_*` directories with `NVIM_SKIP_MASON_INSTALL=1`.
+Current steady-state measurements were collected on Linux (`7.3.6-300.fc45.x86_64`, Ryzen 7 4800H) using Neovim `v0.13.0-dev+2226-73d86db043` and LuaJIT against the live clean-slate bootstrapped environment (`~/.local/share/nvim`, `~/.cache/nvim`, `~/.local/state/nvim` wiped and auto-provisioned via `nvim ~/Projects/math/src/mathviz/heart.py`). Pre-overhaul `791ebcc` reference numbers below reflect the earlier isolated `/tmp/agy/test_projects/go_fixture` run on the same host with the same 45 pinned plugins; post-overhaul numbers reflect direct 100-run measurements on the final config (`NVIM_SKIP_MASON_INSTALL=1 NVIM_SKIP_AUTO_INSTALL=1`, `-i NONE`).
 
-Each startup row represents **100 measured runs after 5 warmups** (`scripts/benchmark.py`) with ShaDa disabled (`-i NONE`). Headless runs measure editor initialization (`--- NVIM STARTED ---`); TUI runs allocate a 100×30 PTY, reply to terminal queries, and measure through `first screen update`. `--rss` captures GNU `time` peak resident memory (`MiB`). Feature rows measure **20 runs after 5 warmups** using `scripts/feature-benchmark.lua`. Cold filesystem caches were not dropped.
+Each startup row represents **100 measured runs after 5 warmups** (`scripts/benchmark.py`). Headless runs measure editor initialization (`--- NVIM STARTED ---`); TUI runs allocate a 100×30 PTY, reply to terminal queries, and measure through `first screen update`. `--rss` captures GNU `time` peak resident memory (`MiB`). Feature rows measure **20 runs after 3 warmups** using `scripts/feature-benchmark.lua`. Cold filesystem caches were not dropped.
+
+## Clean-slate bootstrap (cold zero state)
+
+Starting with empty `~/.cache/nvim`, `~/.local/share/nvim`, and `~/.local/state/nvim` on `nvim ~/Projects/math/src/mathviz/heart.py` in a live PTY:
+- **`9.8 s`**: 45 `vim.pack` plugins cloned and `blink.cmp` prebuilt Rust fuzzy `.so` ready
+- **`10.6 s`**: `python` Tree-sitter parser built and immediately active (`foldmethod=expr`) in the open buffer
+- **`14.4 s`**: All 15 downloaded core Tree-sitter parsers compiled (plus 7 bundled runtime parsers = 22 total) and `.core-bootstrapped` written
+- **`25.7–27.18 s`**: `basedpyright` attached (`diags=2`), 14 Mason primary packages installed into `mason/bin` (`basedpyright`, `codelldb`, `debugpy`, `delve`, `gofumpt`, `goimports`, `goimports-reviser`, `golangci-lint`, `gomodifytags`, `gopls`, `iferr`, `impl`, `lua-language-server`, `stylua`), `mason/.primary-bootstrapped` written, and Base46 `rosepine.luac` cached
 
 ## 100-run startup and memory results
 
 | Scenario | Config | Min | Mean | Median | P95 | P99 | Max | SD | Peak RSS mean |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Headless empty | Before (`791ebcc`) | 56.27 | 63.56 | 60.55 | 79.58 | 82.36 | 82.68 | 6.55 | 18.40 MiB |
-| **Headless empty** | **After (`vim.pack`)** | **15.76** | **17.43** | **16.55** | **25.17** | **26.98** | **28.65** | **2.77** | **12.96 MiB** |
-| Headless directory (`.`) | Before (`791ebcc`) | 62.91 | 70.64 | 69.77 | 81.68 | 87.86 | 89.70 | 6.06 | 22.36 MiB |
-| **Headless directory (`.`)** | **After (`vim.pack`)** | **34.30** | **40.31** | **38.55** | **47.90** | **53.33** | **59.53** | **4.93** | **16.91 MiB** |
-| Headless `main.go` | Before (`791ebcc`) | 103.20 | 110.80 | 108.06 | 120.79 | 127.53 | 130.43 | 5.87 | 25.79 MiB |
-| **Headless `main.go`** | **After (`vim.pack`)** | **71.27** | **77.08** | **74.37** | **83.98** | **85.92** | **90.73** | **4.69** | **21.66 MiB** |
-| TUI empty | Before (`791ebcc`) | 68.08 | 74.75 | 72.54 | 82.47 | 94.08 | 96.00 | 5.66 | 20.17 MiB |
-| **TUI empty** | **After (`vim.pack`)** | **18.43** | **24.36** | **24.92** | **30.26** | **37.72** | **38.05** | **5.22** | **15.85 MiB** |
-| TUI `main.go` | Before (`791ebcc`) | 110.11 | 118.73 | 117.69 | 126.82 | 130.91 | 136.30 | 5.34 | 26.72 MiB |
-| **TUI `main.go`** | **After (`vim.pack`)** | **73.35** | **80.71** | **78.29** | **87.27** | **90.00** | **98.15** | **5.16** | **25.31 MiB** |
-| TUI directory (`.`) | Before (`791ebcc`) | — | — | — | — | — | — | — | — (errored in `v:errmsg`) |
-| **TUI directory (`.`)** | **After (`vim.pack`)** | **36.38** | **45.56** | **47.81** | **50.88** | **52.98** | **55.29** | **4.95** | **21.14 MiB** |
+| Headless empty | Before (`791ebcc` ref) | 56.27 | 63.56 | 60.55 | 79.58 | 82.36 | 82.68 | 6.55 | 18.40 MiB |
+| **Headless empty** | **After (final `vim.pack`)** | **15.29** | **19.27** | **16.69** | **26.30** | **26.76** | **37.45** | **4.39** | **12.93 MiB** |
+| Headless directory (`.`) | Before (`791ebcc` ref) | 62.91 | 70.64 | 69.77 | 81.68 | 87.86 | 89.70 | 6.06 | 22.36 MiB |
+| **Headless directory (`.`)** | **After (final `vim.pack`)** | **34.84** | **42.83** | **42.08** | **50.46** | **56.08** | **57.64** | **5.09** | **16.96 MiB** |
+| **Headless `go-hello/main.go`** | **After (final `vim.pack`)** | **76.13** | **83.25** | **80.90** | **96.82** | **101.57** | **102.71** | **6.00** | **21.72 MiB** |
+| **Headless `math/heart.py`** | **After (final `vim.pack`)** | **115.03** | **125.60** | **124.12** | **136.60** | **144.16** | **147.33** | **6.81** | **23.35 MiB** |
+| TUI empty | Before (`791ebcc` ref) | 68.08 | 74.75 | 72.54 | 82.47 | 94.08 | 96.00 | 5.66 | 20.17 MiB |
+| **TUI empty** | **After (final `vim.pack`)** | **22.33** | **27.94** | **27.68** | **33.87** | **35.00** | **36.26** | **4.65** | **16.68 MiB** |
+| **TUI directory (`.`)** | **After (final `vim.pack`)** | **39.43** | **48.88** | **49.86** | **56.04** | **58.10** | **66.62** | **5.31** | **21.49 MiB** |
+| **TUI `go-hello/main.go`** | **After (final `vim.pack`)** | **83.90** | **91.01** | **89.47** | **98.83** | **106.61** | **112.49** | **5.37** | **38.31 MiB** |
+| **TUI `math/heart.py`** | **After (final `vim.pack`)** | **125.84** | **134.65** | **134.25** | **146.59** | **152.78** | **156.85** | **6.91** | **28.21 MiB** |
 
-- **Targets met:** Empty warm headless mean (**17.43 ms**, median **16.55 ms**, P95 **25.17 ms**) meets the **≤ 20 ms** stretch target (-72.6% vs baseline `63.56 ms`). Empty warm TUI mean (**24.36 ms**, P95 **30.26 ms**) beats both the **≤ 30 ms** preferred mean and **≤ 35 ms** P95 targets (-67.4% vs baseline `74.75 ms`). Headless peak RSS dropped **29.6%** (`18.40 → 12.96 MiB`).
-- **Source & directory gains:** Go project headless startup dropped **30.4%** (`110.80 → 77.08 ms`), TUI Go project dropped **32.0%** (`118.73 → 80.71 ms`), and `nvim .` TUI launches cleanly (`791ebcc` exited with `v:errmsg`). Note that `Before (791ebcc)` runs were recorded on the same host prior to the final `vim.pack` run (`1.89 GHz` vs `1.87 GHz` sample).
+- **Targets met:** Empty warm headless mean (**19.27 ms**, median **16.69 ms**, P95 **26.30 ms**) meets the **≤ 20 ms** stretch target (`-69.7%` vs `791ebcc` `63.56 ms`). Empty warm TUI mean (**27.94 ms**, P95 **33.87 ms**) beats both the **≤ 30 ms** preferred mean and **≤ 35 ms** P95 targets (`-62.6%` vs `791ebcc` `74.75 ms`). Headless peak RSS dropped **29.7%** (`18.40 → 12.93 MiB`), and `nvim .` TUI launches cleanly without `v:errmsg`.
+- **Clean-slate bootstrap & Mason stay `0 ms` on warm boots:** `core.toolchain` and `mason.nvim` remain completely unloaded on empty warm startups (`scripts/verify-overhaul.lua`).
 
 ## Process wall time (ms)
 
-| Scenario | Before mean | After (`vim.pack`) mean | Before P95 | After (`vim.pack`) P95 |
-| --- | ---: | ---: | ---: | ---: |
-| Headless empty | 70.42 | **21.38** | 87.37 | **30.99** |
-| Headless `.` | 107.55 | **45.91** | 125.05 | **54.87** |
-| Headless `main.go` | 138.90 | **135.22** | 152.45 | **152.89** |
-| TUI empty | 90.82 | **53.71** | 100.48 | **80.60** |
-| TUI `main.go` | 153.81 | **186.47** | 164.99 | **203.18** |
-| TUI `.` | — | **101.23** | — | **112.43** |
+| Scenario | Mean wall | P95 wall |
+| --- | ---: | ---: |
+| Headless empty | **23.97** | **32.10** |
+| Headless `.` | **49.07** | **60.69** |
+| Headless `go-hello/main.go` | **132.34** | **147.85** |
+| Headless `math/heart.py` | **182.88** | **198.01** |
+| TUI empty | **60.20** | **84.84** |
+| TUI `.` | **103.50** | **114.03** |
+| TUI `go-hello/main.go` | **184.96** | **198.06** |
+| TUI `math/heart.py` | **235.18** | **249.75** |
 
-## First-use feature latency (20 runs, 5 warmups)
+## First-use feature latency (20 runs, 3 warmups)
 
-Measured after the `vim.pack` overhaul inside the Go fixture (`main.go`):
+Measured against the clean-bootstrapped environment (`go-hello/main.go` for LSP):
 
 | Operation | Unit | Min | Mean | Median | P95 | P99 | Max | SD |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Oil first directory entry | ms | 38.54 | 50.91 | 44.78 | 67.77 | 68.59 | 68.59 | 11.65 |
-| Snacks file picker first item | ms | 22.70 | 24.28 | 24.41 | 25.44 | 25.45 | 25.45 | 0.85 |
-| DAP View open (`:DapViewOpen`) | ms | 84.44 | 97.58 | 95.97 | 111.41 | 112.35 | 112.35 | 9.52 |
-| Statusline eval (500 cursor moves) | µs | 2.70 | 3.11 | 2.90 | 4.20 | 4.20 | 4.20 | 0.51 |
-
-Additional post-`vim.pack` workflow timings observed on installed host tools:
-- `rust-analyzer` attach **64.7 ms**, statusline during Rust workspace indexing **3.04 µs/iter**, `clangd` attach **27.3 ms**.
-- Earlier Mason-backed suite timings prior to external removal of `~/.local/share/nvim/mason/bin` (with the same core/LSP/DAP logic before the `lazy → vim.pack` swap): `gopls` attach **50.08 ms** mean (20 runs), Delve/debugpy/CodeLLDB live breakpoints (Go **653.3 ms**, Python **1008.8 ms**, C **684.6 ms**, Rust **717.1 ms**).
+| Oil first directory entry | ms | 34.41 | 39.46 | 40.24 | 44.40 | 45.19 | 45.19 | 3.08 |
+| Snacks file picker first item | ms | 15.23 | 17.43 | 17.54 | 19.68 | 19.85 | 19.85 | 1.40 |
+| First LSP attach (`gopls`) | ms | 25.12 | 33.10 | 27.46 | 71.27 | 72.17 | 72.17 | 13.67 |
+| DAP View open (`:DapViewOpen`) | ms | 85.01 | 96.29 | 95.30 | 104.58 | 106.11 | 106.11 | 5.61 |
+| Statusline eval (500 cursor moves) | µs | 1.00 | 1.01 | 1.00 | 1.10 | 1.10 | 1.10 | 0.03 |
 
 ## Root causes eliminated
 
-1. **Plugin manager overhead & bootstrap script**: Replaced `lazy.nvim` + `scripts/bootstrap.sh` with Neovim 0.13's `vim.pack` (`lua/core/pack.lua`) using `load = function` deferred loading, static `require("plugins")`, and a `vim.loader`-backed `package.loaders` fallback so warm startups keep 44/45 plugins unloaded until triggered.
+1. **Plugin manager overhead & bootstrap script**: Replaced `lazy.nvim` + `scripts/bootstrap.sh` with Neovim 0.13's `vim.pack` (`lua/core/pack.lua`) using `load = function` deferred loading, static `require("plugins")`, gated `after/plugin` globbing, and a `vim.loader`-backed `package.loaders` fallback so warm startups keep plugins unloaded until triggered.
 2. **Base46 runtime compilation (`11–15 ms`)**: Compiled active integrations and unified IDE highlights once into `stdpath("cache")/base46/<theme>.luac`; warm launches skip loading `base46` completely.
-3. **Synchronous startup work**: Deferred `vim.opt.clipboard` via `vim.schedule`, defaulted `foldmethod = "manual"` (with direct Lua `vim.treesitter.foldexpr` / `vim.lsp.foldexpr` functions), deduplicated `PATH`, disabled unused built-in runtime plugins (`gzip`, `matchit`, `matchparen`, `netrw`, `rplugin`, `spellfile`, `tarPlugin`, `tutor`, `2html`, `zip`, `dir`, `net`), and avoided eager `snacks.picker` loading on `UIEnter`.
-4. **LSP, lint & UI overhead**: Replaced `mason-lspconfig`, `noice.nvim`, `nvim-notify`, and `vim-illuminate` with native `vim.lsp`, `snacks.notifier`, and LSP `DocumentHighlight`; removed `go.nvim` eager `golangci-lint` probes; replaced O(N) Harpoon list scans with event-cached `vim.b.ide_harpoon_index`.
+3. **Synchronous startup work**: Deferred `vim.opt.clipboard` via `vim.schedule`, defaulted `foldmethod = "manual"` (with direct Lua `vim.treesitter.foldexpr` / `vim.lsp.foldexpr` functions), deduplicated `PATH`, disabled unused built-in runtime plugins (`gzip`, `matchit`, `matchparen`, `netrw`, `rplugin`, `spellfile`, `tarPlugin`, `tutor`, `2html`, `zip`, `dir`, `net`), exposed `nvim.undotree`/`nvim.difftool`/`cfilter` lazily, and kept `mason.nvim`/`core.toolchain` unloaded until needed.
+4. **LSP, lint & UI overhead**: Replaced `mason-lspconfig`, `noice.nvim`, `nvim-notify`, and `vim-illuminate` with native `vim.lsp`, `snacks.notifier`, and LSP `DocumentHighlight`; separated secondary LSP server activation from missing host binaries (`:checkhealth vim.lsp` shows zero warnings); cached `vim.b.ide_harpoon_index` and `vim.b.ide_python_venv` out of `evil-lualine` redraws.
 
 ## Reproduce and verify
 
 ```sh
-# 100-run startup & RSS benchmark (repeat with main.go, ., and --ui)
-python3 scripts/benchmark.py --runs 100 --warmups 5 --rss --cwd /path/to/fixture --config-home /path/to/xdg_config
+# 100-run startup & RSS benchmark (repeat with --ui, ., main.go, heart.py)
+python3 scripts/benchmark.py --runs 100 --warmups 5 --rss
+python3 scripts/benchmark.py --ui --runs 100 --warmups 5 --rss
 
 # Verification suites
 ./scripts/check.sh                   # + NVIM_SMOKE_OIL_LSP=1 when typescript-language-server is installed
 ./scripts/check-overhaul.sh
-./scripts/check-languages.sh         # requires gopls, basedpyright-langserver
-./scripts/check-debug.sh             # requires dlv, debugpy-adapter, codelldb
+./scripts/check-languages.sh         # Go, Python, Rust, C/C++ LSP, Blink, builds, Neotest
+./scripts/check-debug.sh             # Delve, debugpy, CodeLLDB, test debugging, attach, core dump
 ```
 
-Note on verification scope after `vim.pack` migration: `check.sh` (without `NVIM_SMOKE_OIL_LSP=1`), `check-overhaul.sh`, `:checkhealth vim.pack`, `:checkhealth vim.deprecated`, native `rust-analyzer`/`clangd`/Rust+C+Go builds, Rust+Go Neotest, Python `.venv` `:Run`, Conform first-save, Blink/Autopairs, and local-repo first-open auto-install all passed directly. Full `check-languages.sh`, `check-debug.sh`, and `NVIM_SMOKE_OIL_LSP=1` could not be re-run end-to-end after `vim.pack` because Mason binaries (`gopls`, `basedpyright-langserver`, `typescript-language-server`, `dlv`, `debugpy-adapter`, `codelldb`) were no longer present in `~/.local/share/nvim/mason/bin`, and `scripts/check-projects.sh` remains skipped on this host without `cmake`, `ninja`, `PYTEST_VENV`, and `GTEST_SOURCE`.
+All four suites (`check.sh`, `check-overhaul.sh`, `check-languages.sh`, `check-debug.sh`) passed (`EXIT=0`) against the clean-slate bootstrapped environment (`~/Projects/math`, `~/Projects/go-hello`, `~/Projects/hello`, live DAP on `heart.py`, `:checkhealth ide` / `snacks` / `vim.lsp`). Remaining host-scoped exclusions: `NVIM_SMOKE_OIL_LSP=1` (TypeScript Oil import rename; `typescript-language-server` is a secondary package not preinstalled) and `scripts/check-projects.sh` (`cmake`, `ninja`, `pytest` not installed globally on host).
 
 ## Known limitations
 
 - Native `gdb -i dap` requires GDB 14+; systems with older GDB require CodeLLDB for C/C++/Rust debugging and CodeLLDB remains required for core-dump attach (`target create -c`).
-- Very first launch on a freshly cleared cache directory compiles Base46 `.luac` once (~10–15 ms one-time cost) before entering steady-state sub-25 ms TUI startup.
+- First launch on an empty data/cache directory compiles Base46 `.luac` once (~10–15 ms) and runs background provisioning for plugins, core Treesitter parsers, `blink.cmp` `.so`, and missing primary Mason tools (~27 s wall time once) before steady-state sub-30 ms TUI startups.
+- `:checkhealth vim.deprecated` reports one upstream warning from `bufferline.nvim` `v4.9.1` (`vim.F.if_nil`); zero deprecated calls remain in the config's own `lua/` modules.
 - On cold Rust workspaces, upstream `rustaceanvim.neotest` relies on `rust-analyzer`'s `experimental/runnables`; the adapter wrapper waits cleanly while sysroot indexing finishes rather than failing test discovery.

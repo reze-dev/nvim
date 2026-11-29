@@ -2,6 +2,8 @@
 local function check_startup_and_cache()
   assert(package.loaded.base46 == nil, "base46 should not be eagerly loaded on warm cached startup")
   assert(package.loaded.rustaceanvim == nil, "rustaceanvim should be lazy-loaded on rust filetype")
+  assert(package.loaded["core.toolchain"] == nil, "core.toolchain should not load eagerly on warm startup")
+  assert(not require("core.pack").is_loaded("mason.nvim"), "mason.nvim must remain lazy on warm startup")
   assert(vim.g.colors_name == "base46-rosepine", "Expected rosepine default theme, got " .. tostring(vim.g.colors_name))
   local b30, b16, bg = require("core.theme").palette()
   assert(type(b30) == "table" and b30.blue and type(b16) == "table" and bg == "dark", "Cached palette missing")
@@ -31,6 +33,9 @@ local function check_keymaps()
   -- Verify visual <leader>p (paste without yank) and normal <leader>pp (project switch) coexist cleanly.
   assert(vim.fn.maparg("<leader>p", "x") ~= "", "Missing visual <leader>p")
   assert(vim.fn.maparg("<leader>pp", "n") ~= "", "Missing normal <leader>pp")
+  assert(vim.fn.maparg("<leader>uu", "n") ~= "", "Missing <leader>uu Undotree binding")
+  assert(vim.fn.exists(":Undotree") == 2 and vim.fn.exists(":DiffTool") == 2 and vim.fn.exists(":Cfilter") == 2,
+    "Missing Neovim 0.13 lazy built-in commands")
   print("[PASS] Keymap collision audit")
 end
 

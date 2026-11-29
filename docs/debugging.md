@@ -5,7 +5,7 @@ Open a source buffer, set a breakpoint with `F9` (`Space d b`), and start with `
 | Language | Launch capabilities | Adapter & fallback |
 | --- | --- | --- |
 | Go | Package, current file, package with arguments, test, test package, local process attach | `dlv` from `PATH` or Mason (`delve`) |
-| Python | Active script, project configurations, `Space t d` for `pytest`, remote attach | `debugpy-adapter` from `PATH`/Mason, falling back to project `<interpreter> -m debugpy.adapter` |
+| Python | Active script, project configurations, `Space t d` for `pytest`, remote attach | `.venv` `python -m debugpy.adapter` when `debugpy` is installed (`languages.python.has_debugpy`) -> `debugpy-adapter` from `PATH`/Mason -> `uv run --no-sync --with debugpy` fallback while executing the target in `.venv` |
 | Rust | Smart binary picker, with arguments, process attach, Cargo debuggables (`Space r D`), `Space t d` test debug | CodeLLDB primary; native `gdb -q --interpreter=dap` (`gdb` config & fallback when CodeLLDB absent) |
 | C / C++ / Zig | Smart binary picker, with arguments, process attach, **Load Core Dump** (CodeLLDB), `Space t d` GoogleTest | CodeLLDB primary; native `gdb -q --interpreter=dap` (`Launch Binary (GDB)` when GDB 14+ available, automatic primary fallback if CodeLLDB absent) |
 

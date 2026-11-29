@@ -30,7 +30,7 @@ if args.runs < 1 or args.warmups < 0:
 
 if args.feature and args.ui:
     parser.error("--feature measures headless first-use callbacks")
-env = dict(os.environ, NVIM_SKIP_MASON_INSTALL="1")
+env = dict(os.environ, NVIM_SKIP_MASON_INSTALL="1", NVIM_SKIP_AUTO_INSTALL="1")
 if args.feature:
     env["NVIM_BENCH_FEATURE"] = args.feature
     env["NVIM_BENCH_SCRIPT"] = str(Path(__file__).with_name("feature-benchmark.lua").resolve())

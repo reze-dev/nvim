@@ -6,11 +6,11 @@ Neovim IDE for Go, Python, Rust, C and C++. Harpoon v2 holds the per-project wor
 
 Use Neovim 0.13 (for built-in `vim.pack`, native Lua function options, and `vim.hl.hl_op`) and Git. Place this checkout at `~/.config/nvim` or under a separate `NVIM_APPNAME`.
 
-On first launch, Neovim's built-in `vim.pack` automatically clones all 45 locked plugins from [`nvim-pack-lock.json`](nvim-pack-lock.json) into `stdpath("data")/site/pack/core/opt/`—no separate bootstrap script required. Subsequent warm launches load in ~17–24 ms. Use `:PackStatus`, `:PackUpdate`, `:PackRestore`, and `:PackClean` (`Space L` opens status) to manage plugins.
+On first launch, Neovim's built-in `vim.pack` automatically clones all 45 locked plugins from [`nvim-pack-lock.json`](nvim-pack-lock.json) into `stdpath("data")/site/pack/core/opt/` and downloads the prebuilt `blink.cmp` Rust matcher binary (`PackChanged`). On first interactive UI startup, core Tree-sitter parsers (`nvim-treesitter`) and missing primary language tools via Mason (`basedpyright`, `gopls`, `delve`, `gofumpt`, `goimports`, `goimports-reviser`, `golangci-lint`, `gomodifytags`, `impl`, `iferr`, `codelldb`, `debugpy`, `lua-language-server`, `stylua`) bootstrap asynchronously in the background without slowing down subsequent warm starts (~19 ms headless / ~28 ms TUI). Host `PATH` and project virtualenvs still take precedence, so tools already in `PATH` (`ruff`, `rust-analyzer`, `clangd`, `clang-format`) are reused automatically. Use `:PackStatus`, `:PackUpdate`, `:PackRestore`, and `:PackClean` (`Space L` opens status) to manage plugins.
 
-After plugins finish installing on first open, run `:InstallParsers`. Install language servers, formatters and debuggers through your system or project toolchain; `:MasonToolsInstall` and `:MasonInstall NAME` remain optional explicit helpers. Project Python environments and the inherited `PATH` take precedence in the editor. See [the dependency guide](docs/dependencies.md) for tool names and installation boundaries.
+`:InstallParsers`, `:MasonToolsInstall`, and `:MasonInstall NAME` remain available anytime for optional/secondary stacks (YAML/Ansible/Helm/Terraform/TypeScript/HTML/CSS/JSON/Nix). See [the dependency guide](docs/dependencies.md) for tool names and installation boundaries.
 
-Run `:checkhealth ide` to verify executable resolution, Base46 bytecode cache health and language integrations, `:checkhealth vim.lsp` from a source buffer, and `:ConformInfo` for active formatters. Verification suites under `scripts/`:
+Run `:checkhealth ide` to verify executable resolution, `mason/bin` count, `blink.cmp` Rust fuzzy library, Base46 bytecode cache health and language integrations, `:checkhealth vim.lsp` from a source buffer, and `:ConformInfo` for active formatters. Verification suites under `scripts/`:
 
 - `./scripts/check.sh` (`NVIM_SMOKE_OIL_LSP=1 ./scripts/check.sh` for TypeScript Oil import rename)
 - `./scripts/check-overhaul.sh` (Base46 `.luac` cache & lazy boundaries, keymap uniqueness, infra LSP separation, Harpoon `H:<n>` + Oil statusline + theme switching, GDB DAP stepping/eval, Python `-m` + `.nvim-tasks.json`, graceful missing-tool behavior)
@@ -28,6 +28,7 @@ Set `NVIM_PLAIN_ICONS=1` when running without a Nerd Font. Press `Space u t` (`:
 | Open parent directory, Oil float or project root | `-` / `Space E` / `Space f e` (`Space p e`) |
 | Mark a file or toggle Harpoon menu | `Space a` / `Ctrl-e` |
 | Jump to a Harpoon mark | `Space 1`–`5` or `Space h 1`–`9` |
+| Select Python interpreter / toggle built-in Undotree | `Space l p` (Python) / `Space u u` |
 | Build, stop, run project or pick `.nvim-tasks.json` task | `Space c b` / `Space c B` / `Space c R` / `Space c k` |
 | Run nearest test, current file or debug nearest test | `Space t t` / `Space t f` / `Space t d` |
 | Toggle breakpoint, launch debugger, toggle DAP View | `F9` (`Space d b`), `F5` (`Space d c`), `Space d u` |
