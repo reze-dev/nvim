@@ -78,6 +78,7 @@ if not vim.uv.fs_stat(undo_dir) then
   vim.fn.mkdir(undo_dir, "p")
 end
 opt.updatetime = 200
+opt.autoread = true
 opt.timeoutlen = 300
 opt.completeopt = { "menu", "menuone", "noselect" }
 opt.confirm = true

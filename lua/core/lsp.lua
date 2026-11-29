@@ -133,7 +133,7 @@ function M.setup()
         for _, win in ipairs(vim.fn.win_findbuf(buf)) do
           if vim.wo[win].foldmethod == "manual" then
             vim.wo[win].foldmethod = "expr"
-            vim.wo[win].foldexpr = "v:lua.vim.lsp.foldexpr()"
+            vim.wo[win].foldexpr = lsp.foldexpr
           end
         end
       end

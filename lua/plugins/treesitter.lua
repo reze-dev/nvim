@@ -49,7 +49,7 @@ return {
           if pcall(vim.treesitter.start, args.buf) and vim.treesitter.highlighter.active[args.buf] then
             for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
               vim.wo[win].foldmethod = "expr"
-              vim.wo[win].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+              vim.wo[win].foldexpr = vim.treesitter.foldexpr
             end
           end
         end,
