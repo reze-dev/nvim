@@ -105,3 +105,33 @@ map("n", "<leader><C-a>", "ggVG", { desc = "Select all" })
 
 -- Built-in vim.pack plugin manager
 map("n", "<leader>L", "<cmd>PackStatus<cr>", { desc = "Show vim.pack plugin status" })
+
+-- Neovim 0.13 built-in optional packages (lazy-loaded on first invocation, 0 ms startup cost)
+local function lazy_packadd_cmd(cmd_name, pack_name, nargs)
+  local opts = {
+    nargs = nargs or "*",
+    bang = true,
+    desc = "Lazy-load built-in " .. pack_name,
+  }
+  if opts.nargs ~= 0 then
+    opts.complete = "file"
+  end
+  vim.api.nvim_create_user_command(cmd_name, function(ev)
+    pcall(vim.api.nvim_del_user_command, cmd_name)
+    vim.cmd.packadd(pack_name)
+    vim.cmd({
+      cmd = cmd_name,
+      args = #ev.fargs > 0 and ev.fargs or nil,
+      bang = ev.bang,
+      mods = ev.smods,
+      range = ev.range > 0 and { ev.line1, ev.line2 } or nil,
+      count = ev.count ~= -1 and ev.count or nil,
+    })
+  end, opts)
+end
+
+lazy_packadd_cmd("Undotree", "nvim.undotree", 0)
+lazy_packadd_cmd("DiffTool", "nvim.difftool", "*")
+lazy_packadd_cmd("Cfilter", "cfilter", "+")
+lazy_packadd_cmd("Lfilter", "cfilter", "+")
+map("n", "<leader>uu", "<cmd>Undotree<cr>", { desc = "Toggle built-in Undotree" })

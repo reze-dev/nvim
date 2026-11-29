@@ -57,6 +57,7 @@ autocmd("FileType", {
     "help",
     "lspinfo",
     "man",
+    "nvim-undotree",
     "neotest-attach",
     "neotest-output",
     "neotest-output-panel",

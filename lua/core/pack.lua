@@ -252,7 +252,7 @@ local function packadd_tree(name, visited)
   end
 
   vim.cmd.packadd({ vim.fn.escape(name, " "), magic = { file = false } })
-  if vim.v.vim_did_enter == 1 and entry.path then
+  if vim.v.vim_did_enter == 1 and entry.path and vim.uv.fs_stat(entry.path .. "/after/plugin") then
     local after_paths = vim.fn.glob(entry.path .. "/after/plugin/**/*.{vim,lua}", false, true)
     for _, path in ipairs(after_paths) do
       vim.cmd.source({ path, magic = { file = false } })
@@ -525,9 +525,15 @@ local function register_build_hooks()
       vim.schedule(function()
         M.load(entry.name)
         if type(entry.build) == "function" then
-          entry.build(entry)
+          local ok_fn, fn_err = pcall(entry.build, entry, data)
+          if not ok_fn then
+            vim.notify(("Build hook failed for %s: %s"):format(entry.name, tostring(fn_err)), vim.log.levels.WARN)
+          end
         elseif type(entry.build) == "string" and vim.startswith(entry.build, ":") then
-          pcall(vim.cmd, entry.build:sub(2))
+          local ok_cmd, cmd_err = pcall(vim.cmd, entry.build:sub(2))
+          if not ok_cmd then
+            vim.notify(("Build command %s failed for %s: %s"):format(entry.build, entry.name, tostring(cmd_err)), vim.log.levels.WARN)
+          end
         end
       end)
     end,
