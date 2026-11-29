@@ -15,23 +15,42 @@ map("n", "<leader>w", "<cmd>w<cr>", { desc = "Save file" })
 map("n", "<leader>qq", "<cmd>q<cr>", { desc = "Quit window" })
 map("n", "<leader>Q", "<cmd>confirm qa<cr>", { desc = "Quit all (confirm)" })
 
-vim.api.nvim_create_user_command("Build", function() require("core.build").run() end, { desc = "Build current project" })
+vim.api.nvim_create_user_command("Build", function(ev) require("core.build").run(ev.fargs) end, {
+  desc = "Build current project (debug, release, check, clippy, configure, preset)",
+  nargs = "*",
+  complete = function() return { "debug", "release", "check", "clippy", "configure", "preset" } end,
+})
+vim.api.nvim_create_user_command("BuildStop", function() require("core.build").stop() end,
+  { desc = "Stop the current project's build" })
+vim.api.nvim_create_user_command("Task", function(ev) require("core.build").task(ev.args) end, {
+  nargs = 1,
+  desc = "Run a named project task",
+  complete = function(arg_lead) return require("core.build").complete_tasks(arg_lead) end,
+})
+vim.api.nvim_create_user_command("Tasks", function() require("core.build").pick_task() end,
+  { desc = "Select and run a project task from .nvim-tasks.json" })
+vim.api.nvim_create_user_command("Run", function(ev) require("core.run").run(ev.fargs) end, {
+  desc = "Run the current program (or -m module for Python)",
+  nargs = "*",
+  complete = "file",
+})
+
 map("n", "<leader>cb", "<cmd>Build<cr>", { desc = "Build project" })
+map("n", "<leader>cB", "<cmd>BuildStop<cr>", { desc = "Stop build" })
+map("n", "<leader>cR", "<cmd>Run<cr>", { desc = "Run program" })
+map("n", "<leader>ck", "<cmd>Tasks<cr>", { desc = "Pick project task" })
 
 -- Clear search highlights (also <Esc> in normal mode)
 map("n", "<leader>nh", "<cmd>nohlsearch<cr>", { desc = "Clear search highlights" })
 map("n", "<Esc>", "<cmd>nohlsearch<cr>", { desc = "Clear search highlights" })
 
--- Better window navigation (overridden by tmux-navigator when in tmux)
--- NOTE: core maps removed to avoid double-registration; vim-tmux-navigator
--- owns <C-h/j/k/l> now (see plugins/tmux-navigator.lua).
--- Resize windows with arrows
+-- Resize windows with arrows (Ctrl-h/j/k/l handled by vim-tmux-navigator)
 map("n", "<C-Up>", "<cmd>resize +2<cr>", { desc = "Increase window height" })
 map("n", "<C-Down>", "<cmd>resize -2<cr>", { desc = "Decrease window height" })
 map("n", "<C-Left>", "<cmd>vertical resize -2<cr>", { desc = "Decrease window width" })
 map("n", "<C-Right>", "<cmd>vertical resize +2<cr>", { desc = "Increase window width" })
 
--- Window splits (QoL)
+-- Window splits
 map("n", "<leader>|", "<cmd>vsplit<cr>", { desc = "Vertical split" })
 map("n", "<leader>-", "<cmd>split<cr>", { desc = "Horizontal split" })
 map("n", "<leader>qw", "<cmd>close<cr>", { desc = "Close window" })
@@ -50,45 +69,38 @@ map("v", "K", ":<C-u>m '<-2<cr>gv=gv", { desc = "Move selection up" })
 map("v", "<", "<gv", { desc = "Indent left" })
 map("v", ">", ">gv", { desc = "Indent right" })
 
--- Keep cursor centered when scrolling
+-- Keep cursor centered when scrolling & searching
 map("n", "<C-d>", "<C-d>zz", { desc = "Scroll down (centered)" })
 map("n", "<C-u>", "<C-u>zz", { desc = "Scroll up (centered)" })
-
--- Keep search terms centered
 map("n", "n", "nzzzv", { desc = "Next search result (centered)" })
 map("n", "N", "Nzzzv", { desc = "Previous search result (centered)" })
 
 -- Join lines without moving cursor
 map("n", "J", "mzJ`z", { desc = "Join lines" })
 
--- Paste without losing register content
+-- Paste/delete without overwriting register (visual only; <leader>d = DAP, <leader>p = Projects in Normal)
 map("x", "<leader>p", [["_dP]], { desc = "Paste without overwriting register" })
-
--- Delete without yanking (visual mode only, keeping normal <leader>d free for DAP)
 map("x", "<leader>d", [["_d]], { desc = "Delete without yanking" })
 
--- Better terminal navigation
-map("t", "<C-h>", "<C-\\><C-n><cmd>TmuxNavigateLeft<cr>", { desc = "Move to left window (terminal)" })
-map("t", "<C-j>", "<C-\\><C-n><cmd>TmuxNavigateDown<cr>", { desc = "Move to lower window (terminal)" })
-map("t", "<C-k>", "<C-\\><C-n><cmd>TmuxNavigateUp<cr>", { desc = "Move to upper window (terminal)" })
-map("t", "<C-l>", "<C-\\><C-n><cmd>TmuxNavigateRight<cr>", { desc = "Move to right window (terminal)" })
+-- UI toggles
+map("n", "<leader>uw", "<cmd>TrimToggle<cr>", { desc = "Toggle trim whitespace on save" })
+
+-- Leave Terminal mode cleanly
 map("t", "<Esc><Esc>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 
 -- Quickfix navigation (pcall: empty list otherwise errors E42/E553)
 map("n", "]q", function()
-  local ok = pcall(vim.cmd, "cnext")
-  if ok then
+  if pcall(vim.cmd, "cnext") then
     vim.cmd("normal! zz")
   end
 end, { desc = "Next quickfix item" })
 map("n", "[q", function()
-  local ok = pcall(vim.cmd, "cprev")
-  if ok then
+  if pcall(vim.cmd, "cprev") then
     vim.cmd("normal! zz")
   end
 end, { desc = "Previous quickfix item" })
 
--- Select all (kept off <C-a> to preserve increment; use g<C-a> for increment visual)
+-- Select all (kept off <C-a> to preserve increment)
 map("n", "<leader><C-a>", "ggVG", { desc = "Select all" })
 
 -- Lazy plugin manager
