@@ -56,26 +56,38 @@ return {
       {
         "mfussenegger/nvim-dap-python",
         config = function()
+          require("core.toolchain").ensure_mason_path()
           local python = require("languages.python")
           local dap_python = require("dap-python")
           dap_python.setup("debugpy-adapter")
           local dap = require("dap")
           local default_adapter = dap.adapters.python
           dap.adapters.python = function(callback, config)
+            require("core.toolchain").ensure_mason_path()
             if config.request == "attach" or vim.fn.executable("debugpy-adapter") == 1 then
               if config.request == "attach" or require("core.debug").check_adapter("debugpy-adapter") then
                 default_adapter(callback, config)
               end
               return
             end
-            -- Fall back to project interpreter `-m debugpy.adapter` when global debugpy-adapter is absent.
+            -- Fall back to project interpreter `-m debugpy.adapter` only if debugpy is importable,
+            -- or to `uv run --with debugpy` when uv is available (target script still uses .venv pythonPath).
             local file = vim.api.nvim_buf_get_name(0)
-            local py = python.interpreter(python.root(file) or vim.fn.getcwd())
-            if py and vim.fn.executable(py) == 1 then
+            local py = python.interpreter(python.root(file ~= "" and file or vim.fn.getcwd()))
+            if py and python.has_debugpy(py) then
               callback({
                 type = "executable",
                 command = py,
                 args = { "-m", "debugpy.adapter" },
+                options = { source_filetype = "python" },
+              })
+              return
+            end
+            if vim.fn.executable("uv") == 1 then
+              callback({
+                type = "executable",
+                command = "uv",
+                args = { "run", "--no-sync", "--with", "debugpy", "python", "-m", "debugpy.adapter" },
                 options = { source_filetype = "python" },
               })
               return
@@ -85,7 +97,12 @@ return {
           dap.adapters.debugpy = dap.adapters.python
           dap_python.resolve_python = function()
             local file = vim.api.nvim_buf_get_name(0)
-            return python.interpreter(python.root(file) or vim.fn.getcwd())
+            return python.interpreter(python.root(file ~= "" and file or vim.fn.getcwd()))
+          end
+          for _, cfg in ipairs(dap.configurations.python or {}) do
+            if not cfg.pythonPath then
+              cfg.pythonPath = dap_python.resolve_python
+            end
           end
         end,
       },
@@ -126,6 +143,7 @@ return {
       local dap = require("dap")
       local project = require("core.project")
       local debug_adapter = require("core.debug")
+      require("core.toolchain").ensure_mason_path()
 
       vim.api.nvim_create_user_command("DapLogPoint", function()
         vim.ui.input({ prompt = "Logpoint message: " }, function(message)

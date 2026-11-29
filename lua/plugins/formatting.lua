@@ -76,6 +76,14 @@ return {
     },
     config = function(_, opts)
       local conform = require("conform")
+      local function python_ruff(_, ctx)
+        local root = require("languages.python").root(ctx.filename)
+        return require("languages.python").tool(root, "ruff")
+      end
+      opts.formatters = vim.tbl_deep_extend("force", opts.formatters or {}, {
+        ruff_format = { command = python_ruff },
+        ruff_organize_imports = { command = python_ruff },
+      })
       conform.setup(opts)
       vim.api.nvim_create_user_command("Format", function()
         conform.format({ async = true, lsp_format = "fallback" })
@@ -121,6 +129,13 @@ return {
     config = function(_, opts)
       local lint = require("lint")
       lint.linters_by_ft = opts.linters_by_ft
+      if lint.linters.ruff then
+        lint.linters.ruff.cmd = function()
+          local file = vim.api.nvim_buf_get_name(0)
+          local python = require("languages.python")
+          return python.tool(python.root(file ~= "" and file or vim.fn.getcwd()), "ruff")
+        end
+      end
 
       local lint_augroup = vim.api.nvim_create_augroup("NvimLint", { clear = true })
       local save_only = { tflint = true }
