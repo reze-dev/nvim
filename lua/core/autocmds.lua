@@ -26,10 +26,7 @@ autocmd("BufReadPost", {
   callback = function(event)
     local exclude = { "gitcommit", "gitrebase", "hgcommit" }
     local buf = event.buf
-    if not vim.api.nvim_buf_is_valid(buf) then
-      return
-    end
-    if vim.bo[buf].buftype ~= "" then
+    if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then
       return
     end
     if vim.tbl_contains(exclude, vim.bo[buf].filetype) or vim.b[buf].last_loc then
@@ -45,27 +42,30 @@ autocmd("BufReadPost", {
   end,
 })
 
--- Close certain filetypes with q
+-- Close utility filetypes with q
 autocmd("FileType", {
   group = augroup("CloseWithQ", { clear = true }),
   pattern = {
     "PlenaryTestPopup",
     "checkhealth",
+    "dap-repl",
+    "dap-view",
+    "dap-view-term",
     "dbout",
     "gitsigns.blame",
     "grug-far",
     "help",
     "lspinfo",
     "man",
+    "neotest-attach",
     "neotest-output",
     "neotest-output-panel",
     "neotest-summary",
-    "notify",
     "qf",
+    "snacks_notif_history",
     "snacks_win",
     "spectre_panel",
     "startuptime",
-    "tsplayground",
   },
   callback = function(event)
     vim.bo[event.buf].buflisted = false
@@ -137,14 +137,13 @@ autocmd("FileType", {
   end,
 })
 
--- ─── Filetype detection ──────────────────────────────────────
--- Neovim's runtime detects compose files as plain yaml; the compose language
--- service targets `yaml.docker-compose`, so route those files explicitly.
-vim.filetype.add({
-  pattern = {
-    ["docker%-compose.*%.ya?ml"] = "yaml.docker-compose",
-    ["compose.*%.ya?ml"] = "yaml.docker-compose",
-  },
+-- Register infrastructure filetype rules before the first buffer filetype detection
+autocmd({ "BufReadPre", "BufNewFile" }, {
+  group = augroup("InfrastructureFiletypes", { clear = true }),
+  once = true,
+  callback = function()
+    require("languages.infrastructure").filetypes()
+  end,
 })
 
 -- Don't auto-continue comments with o/O or Enter
@@ -167,17 +166,28 @@ autocmd("TermOpen", {
   end,
 })
 
--- Big files: disable treesitter fold + heavy adornments for perf
+-- Big files (> 1 MiB): disable heavy features cleanly
 autocmd("BufReadPre", {
   group = augroup("BigFile", { clear = true }),
   callback = function(event)
     local ok, stat = pcall(vim.uv.fs_stat, event.match)
     if ok and stat and stat.size and stat.size > 1024 * 1024 then
       vim.b[event.buf].bigfile = true
+      vim.b[event.buf].ibl_disable = true
+      vim.bo[event.buf].swapfile = false
+      vim.bo[event.buf].undofile = false
       vim.opt_local.foldmethod = "manual"
       vim.opt_local.foldexpr = "0"
       vim.opt_local.spell = false
-      vim.b[event.buf].illuminate_disabled = true
+    end
+  end,
+})
+
+autocmd("BufReadPost", {
+  group = augroup("BigFileSyntax", { clear = true }),
+  callback = function(event)
+    if vim.b[event.buf].bigfile then
+      vim.bo[event.buf].syntax = "OFF"
     end
   end,
 })
