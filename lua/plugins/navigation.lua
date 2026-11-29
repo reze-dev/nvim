@@ -246,6 +246,11 @@ return {
         },
       },
       input = { enabled = true },
+      picker = {
+        enabled = true,
+        ui_select = true,
+        icons = { files = { enabled = not plain_icons } },
+      },
       scope = { enabled = true },
       lazygit = { enabled = true },
       notifier = { enabled = true, style = "compact" },
@@ -254,16 +259,6 @@ return {
     },
     config = function(_, opts)
       require("snacks").setup(opts)
-      vim.ui.select = function(...)
-        return Snacks.picker.select(...)
-      end
-      vim.api.nvim_create_autocmd("User", {
-        pattern = "VeryLazy",
-        once = true,
-        callback = function()
-          Snacks.config.picker = { enabled = true, icons = { files = { enabled = not plain_icons } } }
-        end,
-      })
     end,
     keys = {
       { "<C-/>", toggle_float_terminal, desc = "Toggle project terminal" },

@@ -87,6 +87,7 @@ return {
         qf = true,
         help = true,
         man = true,
+        ["nvim-undotree"] = true,
         ["neotest-summary"] = true,
         ["neotest-output"] = true,
         ["neotest-output-panel"] = true,
@@ -186,7 +187,8 @@ return {
         elseif ft == "dap-view" or ft == "dap-view-term" or ft == "dap-repl" then
           return "DAP " .. ft:upper()
         elseif ft == "qf" then
-          return vim.fn.getwininfo(vim.api.nvim_get_current_win())[1].loclist == 1 and "LOCLIST" or "QUICKFIX"
+          local info = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]
+          return info and info.loclist == 1 and "LOCLIST" or "QUICKFIX"
         elseif ft == "help" or ft == "man" then
           return ft:upper() .. " " .. vim.fn.expand("%:t")
         elseif utility_fts[ft] then
@@ -354,6 +356,16 @@ return {
             return conditions.source() and conditions.hide_in_width()
           end,
           color = { fg = c.green, gui = "bold" },
+        })
+
+        ins_right({
+          function()
+            return vim.b.ide_python_venv or ""
+          end,
+          cond = function()
+            return conditions.source() and vim.b.ide_python_venv ~= nil and vim.fn.winwidth(0) > 100
+          end,
+          color = { fg = c.cyan },
         })
 
         ins_right({
@@ -623,27 +635,29 @@ return {
         rules = {},
       },
       spec = {
-        { "<leader>f", group = "Find", icon = "" },
-        { "<leader>b", group = "Buffer", icon = "󰓩 " },
-        { "<leader>l", group = "LSP", icon = "" },
-        { "<leader>c", group = "Code/Build", icon = "󰅩 " },
-        { "<leader>r", group = "Rust", icon = "󱘗 " },
-        { "<leader>G", group = "Go", icon = "" },
-        { "<leader>h", group = "Harpoon", icon = "󰛢 " },
-        { "<leader>p", group = "Project", icon = " ", mode = "n" },
-        { "<leader>t", group = "Test/Terminal", icon = "󰙨 " },
-        { "<leader>d", group = "Debug", icon = "" },
-        { "<leader>u", group = "UI/Toggles", icon = "󱄄 " },
-        { "<leader>g", group = "Git", icon = "󰊢 " },
-        { "<leader>x", group = "Trouble/Diagnostics", icon = "󰅙 " },
-        { "<leader>s", group = "Session/Messages", icon = "󰎟 " },
-        { "<leader>sn", group = "Messages", icon = "󰎟 " },
-        { "<leader>q", group = "Quit/Session", icon = "󰩈 " },
-        { "<leader>e", icon = "󰙅 " },
-        { "<leader>E", icon = "󰙅 " },
-        { "<leader>a", icon = "󰛢 " },
-        { "<leader>w", icon = "󰆓 " },
-        { "<leader>L", icon = "󰒲 " },
+        { "<leader>f", group = "Find", icon = plain_icons and "" or " " },
+        { "<leader>b", group = "Buffer", icon = plain_icons and "" or "󰓩 " },
+        { "<leader>l", group = "LSP", icon = plain_icons and "" or " " },
+        { "<leader>c", group = "Code/Build", icon = plain_icons and "" or "󰅩 " },
+        { "<leader>r", group = "Rust", icon = plain_icons and "" or "󱘗 " },
+        { "<leader>G", group = "Go", icon = plain_icons and "" or " " },
+        { "<leader>h", group = "Harpoon", icon = plain_icons and "" or "󰛢 " },
+        { "<leader>p", group = "Project", icon = plain_icons and "" or " ", mode = "n" },
+        { "<leader>t", group = "Test/Terminal", icon = plain_icons and "" or "󰙨 " },
+        { "<leader>d", group = "Debug", icon = plain_icons and "" or " " },
+        { "<leader>u", group = "UI/Toggles", icon = plain_icons and "" or "󱄄 " },
+        { "<leader>g", group = "Git", icon = plain_icons and "" or "󰊢 " },
+        { "<leader>x", group = "Trouble/Diagnostics", icon = plain_icons and "" or "󰅙 " },
+        { "<leader>s", group = "Session/Messages", icon = plain_icons and "" or "󰎟 " },
+        { "<leader>sn", group = "Messages", icon = plain_icons and "" or "󰎟 " },
+        { "<leader>q", group = "Quit/Session", icon = plain_icons and "" or "󰩈 " },
+        { "<leader>e", icon = plain_icons and "" or "󰙅 " },
+        { "<leader>E", icon = plain_icons and "" or "󰙅 " },
+        { "<leader>a", icon = plain_icons and "" or "󰛢 " },
+        { "<leader>w", icon = plain_icons and "" or "󰆓 " },
+        { "<leader>L", icon = plain_icons and "" or "󰒲 " },
+        { "<leader>lp", desc = "Python interpreter", icon = plain_icons and "" or " " },
+        { "<leader>uu", desc = "Toggle Undotree", icon = plain_icons and "" or "󰕌 " },
         { "[h", desc = "Harpoon prev", icon = "󰛢 " },
         { "]h", desc = "Harpoon next", icon = "󰛢 " },
         { "[b", desc = "Prev buffer", icon = "󰓩 " },
@@ -713,9 +727,9 @@ return {
         TODO = { icon = plain_icons and "T " or "\u{F00C}", color = "info" },
         HACK = { icon = plain_icons and "H " or "\u{F490}", color = "warning" },
         WARN = { icon = plain_icons and "W " or "\u{F071}", color = "warning", alt = { "WARNING", "XXX" } },
-        PERF = { icon = plain_icons and "P " or "", alt = { "OPTIM", "PERFORMANCE", "OPTIMIZE" } },
+        PERF = { icon = plain_icons and "P " or "\u{F43A} ", alt = { "OPTIM", "PERFORMANCE", "OPTIMIZE" } },
         NOTE = { icon = plain_icons and "N " or "\u{F0368}", color = "hint", alt = { "INFO" } },
-        TEST = { icon = plain_icons and "t " or "⏲ ", color = "test", alt = { "TESTING", "PASSED", "FAILED" } },
+        TEST = { icon = plain_icons and "t " or "\u{F0668} ", color = "test", alt = { "TESTING", "PASSED", "FAILED" } },
       },
       merge_keywords = true,
       highlight = {
