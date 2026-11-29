@@ -3,10 +3,17 @@ local M = {}
 function M.check()
   local health = vim.health
   health.start("Neovim IDE")
-  if vim.fn.has("nvim-0.12") == 1 then
+  if vim.fn.has("nvim-0.13") == 1 then
+    health.ok("Neovim " .. tostring(vim.version()) .. " (vim.pack native)")
+  elseif vim.fn.has("nvim-0.12") == 1 then
     health.ok("Neovim " .. tostring(vim.version()))
   else
     health.error("Neovim 0.12 or newer is required")
+  end
+
+  local pack = package.loaded["core.pack"] and require("core.pack").stats()
+  if pack then
+    health.info(string.format("vim.pack managed plugins: %d/%d currently loaded", pack.loaded, pack.count))
   end
 
   local theme = require("core.theme")

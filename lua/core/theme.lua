@@ -61,11 +61,11 @@ local function cache_path(theme)
 end
 
 local function base46_stamp()
-  local spec = package.loaded["lazy.core.config"] and require("lazy.core.config").plugins.base46
-  if not spec or not spec.dir then
+  local dir = package.loaded["core.pack"] and require("core.pack").dir("base46")
+  if not dir then
     return "unknown"
   end
-  local st = vim.uv.fs_stat(spec.dir .. "/lua/base46/init.lua")
+  local st = vim.uv.fs_stat(dir .. "/lua/base46/init.lua")
   return st and (tostring(st.mtime.sec) .. ":" .. tostring(st.size)) or "unknown"
 end
 
@@ -193,8 +193,8 @@ end
 local function ensure_base46()
   local base46 = package.loaded.base46
   if not base46 then
-    if package.loaded.lazy then
-      require("lazy").load({ plugins = { "base46" } })
+    if package.loaded["core.pack"] then
+      require("core.pack").load("base46")
     end
     base46 = require("base46")
     local integrations = {}
@@ -414,6 +414,7 @@ function M.palette()
 end
 
 function M.list_themes()
+  ensure_base46()
   local names = {}
   for _, path in ipairs(vim.api.nvim_get_runtime_file("colors/base46-*.lua", true)) do
     names[#names + 1] = vim.fn.fnamemodify(path, ":t:r"):sub(8)
@@ -476,9 +477,18 @@ function M.pick()
 end
 
 function M.setup()
+  local group = vim.api.nvim_create_augroup("Base46Integration", { clear = true })
+  vim.api.nvim_create_autocmd("ColorSchemePre", {
+    pattern = "base46-*",
+    group = group,
+    once = true,
+    callback = function()
+      ensure_base46()
+    end,
+  })
   vim.api.nvim_create_autocmd("ColorScheme", {
     pattern = "base46-*",
-    group = vim.api.nvim_create_augroup("Base46Integration", { clear = true }),
+    group = group,
     callback = function(ev)
       local name = ev.match:match("^base46%-(.+)$")
       if name then
@@ -510,9 +520,15 @@ function M.setup()
     desc = "Compile Base46 theme cache",
   })
 
+  vim.keymap.set("n", "<leader>ut", "<cmd>NvChadTheme<cr>", { desc = "Choose Base46 theme" })
   local saved = M.read_base46_theme()
   local target = M.DEFAULT_THEME
-  if saved and #vim.api.nvim_get_runtime_file("colors/base46-" .. saved .. ".lua", false) > 0 then
+  local b46_dir = package.loaded["core.pack"] and require("core.pack").dir("base46")
+  if saved and (
+    vim.uv.fs_stat(cache_path(saved)) ~= nil
+    or (b46_dir and vim.uv.fs_stat(b46_dir .. "/lua/base46/themes/" .. saved .. ".lua") ~= nil)
+    or #vim.api.nvim_get_runtime_file("colors/base46-" .. saved .. ".lua", false) > 0
+  ) then
     target = saved
   end
   M.apply(target)

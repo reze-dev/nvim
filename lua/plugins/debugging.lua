@@ -8,6 +8,7 @@ return {
     dependencies = {
       {
         "igorlfs/nvim-dap-view",
+        main = "dap-view",
         version = "1.3.0",
         keys = {
           { "<leader>du", "<cmd>DapViewToggle<cr>", desc = "DAP: toggle UI" },

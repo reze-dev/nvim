@@ -103,5 +103,5 @@ end, { desc = "Previous quickfix item" })
 -- Select all (kept off <C-a> to preserve increment)
 map("n", "<leader><C-a>", "ggVG", { desc = "Select all" })
 
--- Lazy plugin manager
-map("n", "<leader>L", "<cmd>Lazy<cr>", { desc = "Open Lazy plugin manager" })
+-- Built-in vim.pack plugin manager
+map("n", "<leader>L", "<cmd>PackStatus<cr>", { desc = "Show vim.pack plugin status" })

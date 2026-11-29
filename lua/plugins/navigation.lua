@@ -78,13 +78,13 @@ return {
     dependencies = { "nvim-tree/nvim-web-devicons" },
     lazy = not directory_start,
     init = function(plugin)
-      if directory_start or not plugin._.installed then
+      if directory_start or not plugin.installed then
         return
       end
       local group = vim.api.nvim_create_augroup("OilDirectoryBootstrap", { clear = true })
       local function load_and_replay(ev)
         vim.api.nvim_del_augroup_by_id(group)
-        require("lazy").load({ plugins = { "oil.nvim" } })
+        require("core.pack").load("oil.nvim")
         vim.api.nvim_exec_autocmds(ev.event, { group = "Oil", buffer = ev.buf, modeline = false })
       end
       vim.api.nvim_create_autocmd("BufAdd", {
@@ -104,7 +104,7 @@ return {
       })
       vim.api.nvim_create_autocmd("User", {
         group = group,
-        pattern = "LazyLoad",
+        pattern = "PackLoad",
         callback = function(ev)
           if ev.data == "oil.nvim" then
             vim.api.nvim_del_augroup_by_id(group)
@@ -232,7 +232,17 @@ return {
         sections = {
           { section = "header", padding = 1 },
           { section = "keys", gap = 1, padding = 1 },
-          { section = "startup" },
+          function()
+            local stats = require("core.pack").stats()
+            return {
+              align = "center",
+              text = {
+                { "⚡ Neovim loaded ", hl = "footer" },
+                { stats.loaded .. "/" .. stats.count, hl = "special" },
+                { string.format(" plugins in %.2f ms", stats.startuptime), hl = "footer" },
+              },
+            }
+          end,
         },
       },
       input = { enabled = true },

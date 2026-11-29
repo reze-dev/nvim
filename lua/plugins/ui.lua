@@ -5,15 +5,7 @@ return {
   {
     "AvengeMedia/base46",
     version = "v3.0",
-    lazy = false,
-    priority = 1000,
-    keys = {
-      { "<leader>ut", "<cmd>NvChadTheme<cr>", desc = "Choose Base46 theme" },
-    },
-    cmd = { "NvChadTheme", "Base46Compile" },
-    config = function()
-      require("core.theme").setup()
-    end,
+    lazy = true,
   },
 
   -- ─── Web Devicons ────────────────────────────────────────────
@@ -594,6 +586,7 @@ return {
   -- ─── Inline Color Preview ────────────────────────────────────
   {
     "NvChad/nvim-colorizer.lua",
+    main = "colorizer",
     ft = { "css", "scss", "html", "javascript", "typescript", "javascriptreact", "typescriptreact", "lua" },
     opts = {
       filetypes = { "css", "scss", "html", "javascript", "typescript", "javascriptreact", "typescriptreact", "lua" },
