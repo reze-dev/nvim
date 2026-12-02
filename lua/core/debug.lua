@@ -34,13 +34,14 @@ function M.check_adapter(executable)
   return false
 end
 
-function M.server(executable, args)
+function M.server(executable, args, enrich_config)
   return function(callback)
     if M.check_adapter(executable) then
       callback({
         type = "server",
         port = "${port}",
         executable = { command = executable, args = args },
+        enrich_config = enrich_config,
       })
     end
   end

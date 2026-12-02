@@ -1,8 +1,9 @@
 local ok, err = xpcall(function()
   local dap = require("dap")
   local buf = vim.api.nvim_get_current_buf()
+  if vim.bo.filetype == "go" then vim.cmd("GoBuildTags debug_fixture") end
   if vim.bo.filetype == "rust" then
-    local params = { textDocument = { uri = vim.uri_from_bufnr(buf) } }
+    local params = { textDocument = { uri = vim.uri.from_buf(buf) } }
     assert(vim.wait(15000, function()
       local client = vim.lsp.get_clients({ bufnr = buf, name = "rust-analyzer" })[1]
       if not client then return false end

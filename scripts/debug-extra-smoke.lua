@@ -1,7 +1,8 @@
 local function core_dump()
   local dap = require("dap")
   local config = vim.iter(dap.configurations.c):find(function(x) return x.name == "Load Core Dump" end)
-  vim.fn.input = function() return vim.env.NVIM_SMOKE_CORE end
+  vim.cmd.cd(vim.fn.fnameescape(vim.fs.dirname(vim.fn.getcwd())))
+  vim.fn.input = function() return vim.fs.basename(vim.env.NVIM_SMOKE_CORE) end
   dap.run(assert(config), { filetype = "c" })
   assert(vim.wait(12000, function()
     local session = dap.session()

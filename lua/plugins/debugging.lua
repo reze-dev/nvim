@@ -12,7 +12,7 @@ return {
         version = "1.3.0",
         keys = {
           { "<leader>du", "<cmd>DapViewToggle<cr>", desc = "DAP: toggle UI" },
-          { "<leader>de", function() require("dap-view").add_expr() end, desc = "DAP: eval/watch", mode = { "n", "v" } },
+          { "<leader>de", function() require("dap-view").add_expr() end, desc = "DAP: eval/watch", mode = { "n", "x" } },
         },
         cmd = { "DapViewOpen", "DapViewClose", "DapViewToggle", "DapViewWatch", "DapViewJump" },
         opts = {
@@ -64,6 +64,25 @@ return {
           local default_adapter = dap.adapters.python
           dap.adapters.python = function(callback, config)
             require("core.toolchain").ensure_mason_path()
+            local file = vim.api.nvim_buf_get_name(0)
+            local project_file = file
+            local cwd = type(config.cwd) == "string" and config.cwd ~= "" and vim.fn.fnamemodify(config.cwd, ":p")
+            if type(config.program) == "string" and config.program ~= "" then
+              if vim.fn.isabsolutepath(config.program) == 1 then
+                project_file = config.program
+              elseif cwd then
+                project_file = vim.fs.joinpath(cwd, config.program)
+              end
+            elseif type(config.module) == "string" and config.module ~= "" and cwd then
+              project_file = vim.fs.normalize(cwd)
+            end
+            local root = python.root(project_file)
+            local py
+            if config.request == "launch" then
+              py = python.interpreter(root)
+              if config.envFile == nil then config.envFile = vim.fs.joinpath(root, ".env") end
+              if not config.pythonPath and not config.python then config.pythonPath = py end
+            end
             if config.request == "attach" or vim.fn.executable("debugpy-adapter") == 1 then
               if config.request == "attach" or require("core.debug").check_adapter("debugpy-adapter") then
                 default_adapter(callback, config)
@@ -72,24 +91,18 @@ return {
             end
             -- Fall back to project interpreter `-m debugpy.adapter` only if debugpy is importable,
             -- or to `uv run --with debugpy` when uv is available (target script still uses .venv pythonPath).
-            local file = vim.api.nvim_buf_get_name(0)
-            local py = python.interpreter(python.root(file ~= "" and file or vim.fn.getcwd()))
+            local function launch_with(command, args)
+              default_adapter(function(adapter)
+                adapter.command, adapter.args = command, args
+                callback(adapter)
+              end, config)
+            end
             if py and python.has_debugpy(py) then
-              callback({
-                type = "executable",
-                command = py,
-                args = { "-m", "debugpy.adapter" },
-                options = { source_filetype = "python" },
-              })
+              launch_with(py, { "-m", "debugpy.adapter" })
               return
             end
             if vim.fn.executable("uv") == 1 then
-              callback({
-                type = "executable",
-                command = "uv",
-                args = { "run", "--no-sync", "--with", "debugpy", "python", "-m", "debugpy.adapter" },
-                options = { source_filetype = "python" },
-              })
+              launch_with("uv", { "run", "--no-sync", "--with", "debugpy", "python", "-m", "debugpy.adapter" })
               return
             end
             require("core.debug").check_adapter("debugpy-adapter")
@@ -98,11 +111,6 @@ return {
           dap_python.resolve_python = function()
             local file = vim.api.nvim_buf_get_name(0)
             return python.interpreter(python.root(file ~= "" and file or vim.fn.getcwd()))
-          end
-          for _, cfg in ipairs(dap.configurations.python or {}) do
-            if not cfg.pythonPath then
-              cfg.pythonPath = dap_python.resolve_python
-            end
           end
         end,
       },
@@ -182,7 +190,9 @@ return {
 
       local function arguments()
         local raw = ui_input_sync("Arguments: ")
-        if not raw or raw == "" then
+        if raw == nil then
+          return dap.ABORT
+        elseif raw == "" then
           return {}
         end
         return require("dap.utils").splitstr(raw)
@@ -217,6 +227,13 @@ return {
       dap.adapters.lldb = dap.adapters.codelldb
 
       -- Shared binary discovery
+      local function project_path_input(prompt, root)
+        local input = ui_input_sync(prompt, root .. "/", "file")
+        if not input or input == "" then return end
+        local path = vim.fs.normalize(input)
+        return vim.fn.isabsolutepath(path) == 1 and path or vim.fs.joinpath(root, path)
+      end
+
       local function get_binary()
         local cwd = project.root()
         local candidates = project.find_executables(cwd)
@@ -239,23 +256,20 @@ return {
               return vim.fs.relpath(cwd, item) or vim.fn.fnamemodify(item, ":.")
             end,
           }, function(choice)
-            if not choice then
-              coroutine.resume(co, dap.ABORT)
-            elseif choice == "Manually enter path..." then
-              local manual = vim.fn.input("Path to executable: ", cwd .. "/", "file")
-              coroutine.resume(co, manual ~= "" and manual or dap.ABORT)
-            else
-              coroutine.resume(co, choice)
-            end
+            vim.schedule(function() coroutine.resume(co, choice) end)
           end)
-          return coroutine.yield()
+          local choice = coroutine.yield()
+          if not choice then return dap.ABORT end
+          if choice ~= "Manually enter path..." then return choice end
         end
 
-        local input = ui_input_sync("Path to executable: ", cwd .. "/", "file")
-        if not input or input == "" then
+        local path = project_path_input("Path to executable: ", cwd)
+        if not path then return dap.ABORT end
+        if vim.fn.executable(path) == 0 or vim.fn.isdirectory(path) == 1 then
+          vim.notify("Cannot run executable: " .. path, vim.log.levels.ERROR)
           return dap.ABORT
         end
-        return input
+        return path
       end
 
       local function native_configs()
@@ -295,11 +309,8 @@ return {
             type = "codelldb",
             request = "attach",
             targetCreateCommands = function()
-              local path = ui_input_sync("Path to core dump: ", project.root() .. "/", "file")
-              if not path or path == "" then
-                return dap.ABORT
-              end
-              path = vim.fs.normalize(path)
+              local path = project_path_input("Path to core dump: ", project.root())
+              if not path then return dap.ABORT end
               if vim.fn.filereadable(path) == 0 then
                 vim.notify("Cannot read core dump: " .. path, vim.log.levels.ERROR)
                 return dap.ABORT
@@ -338,7 +349,16 @@ return {
         dlv_path = mason_dlv
       end
 
-      dap.adapters.delve = debug_adapter.server(dlv_path, { "dap", "-l", "127.0.0.1:${port}" })
+      dap.adapters.delve = debug_adapter.server(dlv_path, { "dap", "-l", "127.0.0.1:${port}" }, function(config, done)
+        if config.request == "launch" and config.mode ~= "exec" and config.buildFlags == nil then
+          local path = config.program or config.cwd or vim.fn.getcwd()
+          if vim.fn.isabsolutepath(path) == 0 then
+            path = vim.fs.joinpath(config.cwd or vim.fn.getcwd(), path)
+          end
+          config.buildFlags = require("languages.go").build_flag(path)
+        end
+        done(config)
+      end)
       dap.adapters.go = dap.adapters.delve
 
       dap.configurations.go = {
@@ -403,8 +423,18 @@ return {
         lldb = { "c", "cpp", "rust", "zig" },
         gdb = { "c", "cpp", "rust", "zig" },
       }
+      local function expand_workspace(config, root, basename)
+        for key, value in pairs(config) do
+          if type(value) == "table" then
+            expand_workspace(value, root, basename)
+          elseif type(value) == "string" then
+            config[key] = value:gsub("%${workspaceFolder}", function() return root end)
+              :gsub("%${workspaceFolderBasename}", function() return basename end)
+          end
+        end
+      end
       dap.providers.configs["ide.project_launch_json"] = function(bufnr)
-        local root = project.root()
+        local root = vim.api.nvim_buf_call(bufnr, project.root)
         local cwd = vim.fs.normalize(vim.fn.getcwd())
         if not root or vim.fs.normalize(root) == cwd then
           return {}
@@ -415,9 +445,15 @@ return {
         end
         local ft = vim.bo[bufnr].filetype
         local matched = {}
-        for _, cfg in ipairs(vscode.getconfigs(path)) do
+        local ok, configs = pcall(vscode.getconfigs, path)
+        if not ok then
+          vim.notify_once(path .. "\n" .. tostring(configs), vim.log.levels.WARN, { title = "DAP" })
+          return matched
+        end
+        for _, cfg in ipairs(configs) do
           local fts = vscode.type_to_filetypes[cfg.type] or { cfg.type }
           if vim.tbl_contains(fts, ft) then
+            expand_workspace(cfg, root, vim.fs.basename(root))
             matched[#matched + 1] = cfg
           end
         end
