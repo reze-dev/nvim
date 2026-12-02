@@ -16,9 +16,9 @@ map("n", "<leader>qq", "<cmd>q<cr>", { desc = "Quit window" })
 map("n", "<leader>Q", "<cmd>confirm qa<cr>", { desc = "Quit all (confirm)" })
 
 vim.api.nvim_create_user_command("Build", function(ev) require("core.build").run(ev.fargs) end, {
-  desc = "Build current project (debug, release, check, clippy, configure, preset)",
+  desc = "Build current project or run a language-specific build task",
   nargs = "*",
-  complete = function() return { "debug", "release", "check", "clippy", "configure", "preset" } end,
+  complete = function(...) return require("core.build").complete(...) end,
 })
 vim.api.nvim_create_user_command("BuildStop", function() require("core.build").stop() end,
   { desc = "Stop the current project's build" })
@@ -32,8 +32,10 @@ vim.api.nvim_create_user_command("Tasks", function() require("core.build").pick_
 vim.api.nvim_create_user_command("Run", function(ev) require("core.run").run(ev.fargs) end, {
   desc = "Run the current program (or -m module for Python)",
   nargs = "*",
-  complete = "file",
+  complete = function(...) return require("core.run").complete(...) end,
 })
+vim.api.nvim_create_user_command("PythonRepl", function() require("languages.python").repl() end,
+  { desc = "Toggle the project Python REPL" })
 
 map("n", "<leader>cb", "<cmd>Build<cr>", { desc = "Build project" })
 map("n", "<leader>cB", "<cmd>BuildStop<cr>", { desc = "Stop build" })

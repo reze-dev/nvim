@@ -1,5 +1,28 @@
 local M = {}
 
+local binary_filetypes = { c = true, cpp = true, zig = true }
+
+function M.complete(lead, line, cursor)
+  local previous = line:sub(1, cursor - #lead):match("%f[%w]Run%s+(.-)%s*$")
+  if not binary_filetypes[vim.bo.filetype] or previous ~= "" then
+    return vim.fn.getcompletion(lead, "file", true)
+  end
+
+  local project = require("core.project")
+  local root = project.resolve()
+  local absolute = vim.fn.isabsolutepath(lead) == 1
+  local prefix = vim.startswith(lead, "./") and "./" or ""
+  local candidates = {}
+  for _, file in ipairs(project.find_executables(root)) do
+    local relative = vim.fs.relpath(root, file)
+    local candidate = vim.fn.fnameescape(not absolute and relative and prefix .. relative or file)
+    if vim.startswith(candidate, lead) then
+      candidates[#candidates + 1] = candidate
+    end
+  end
+  return candidates
+end
+
 local function launch_terminal(command, root)
   if vim.fn.executable(command[1]) == 0 then
     vim.notify("Run executable unavailable: " .. command[1], vim.log.levels.WARN)
@@ -35,9 +58,22 @@ function M.run(args)
     launch_terminal(require("languages.go").command(root, "run", vim.list_extend({ "." }, args)), root)
     return
   elseif ft == "rust" then
-    launch_terminal(vim.list_extend({ "cargo", "run", "--" }, args), root)
+    root = vim.fs.root(file, "Cargo.toml") or root
+    local command = { "cargo", "run" }
+    local first_app_arg = 1
+    if args[1] and vim.startswith(args[1], "-") then
+      for index = 1, #args do
+        if args[index] == "--" then
+          vim.list_extend(command, args, 1, index - 1)
+          first_app_arg = index + 1
+          break
+        end
+      end
+    end
+    command[#command + 1] = "--"
+    launch_terminal(vim.list_extend(command, args, first_app_arg), root)
     return
-  elseif ft == "c" or ft == "cpp" or ft == "zig" then
+  elseif binary_filetypes[ft] then
     local exe = table.remove(args, 1)
     if exe then
       if vim.fn.isabsolutepath(exe) == 0 then
