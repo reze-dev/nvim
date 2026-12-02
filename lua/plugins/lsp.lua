@@ -53,6 +53,7 @@ return {
       "terraform", "terraform-vars", "hcl", "toml", "zig", "zir", "sh", "bash", "nix",
       "xml", "xsd", "xsl", "xslt", "svg", "cmake", "markdown", "markdown.mdx", "groovy",
     }, ","),
+    filetype_replay = { "PythonToolchain", "GoToolchain", "ToolchainAutoProvision" },
     config = function()
       local core = require("core.lsp")
       core.setup()
@@ -108,6 +109,7 @@ return {
 
       require("languages.python").setup()
       require("languages.go").setup()
+      require("languages.typescript").setup()
 
       -- Python — basedpyright
       vim.lsp.config("basedpyright", {
@@ -136,6 +138,11 @@ return {
 
       -- Go — gopls
       vim.lsp.config("gopls", {
+        before_init = function(_, config)
+          if config.root_dir then
+            require("languages.go").apply_build_flags(config.settings, config.root_dir)
+          end
+        end,
         settings = {
           gopls = {
             gofumpt = true,
@@ -174,19 +181,35 @@ return {
         },
       })
 
-      -- JSON
+      local infrastructure = require("languages.infrastructure")
       vim.lsp.config("jsonls", {
-        settings = {
-          json = {
-            validate = { enable = true },
-          },
-        },
+        root_markers = { "package.json", "tsconfig.json", "jsconfig.json", ".nvim-tasks.json", ".git" },
+        settings = infrastructure.json_settings(),
       })
 
       -- YAML (disjoint from ansiblels, helm_ls, and docker-compose)
       vim.lsp.config("yamlls", {
         filetypes = { "yaml" },
-        settings = require("languages.infrastructure").yaml_settings(),
+        root_markers = { "package.json", ".git" },
+        settings = infrastructure.yaml_settings(),
+      })
+      vim.lsp.config("bashls", { root_markers = { "package.json", ".git" } })
+      vim.lsp.config("ansiblels", {
+        root_dir = function(buf, on_dir)
+          local file = vim.api.nvim_buf_get_name(buf)
+          if file ~= "" then
+            on_dir(infrastructure.ansible_root(file) or vim.fs.dirname(file))
+          end
+        end,
+      })
+      local compose_markers = vim.lsp.config.docker_compose_language_service.root_markers
+      vim.lsp.config("docker_compose_language_service", {
+        root_dir = function(buf, on_dir)
+          local file = vim.api.nvim_buf_get_name(buf)
+          if file ~= "" then
+            on_dir(vim.fs.root(file, compose_markers) or vim.fs.dirname(file))
+          end
+        end,
       })
 
       -- Zig
@@ -195,25 +218,11 @@ return {
         root_markers = { "build.zig.zon", "build.zig", "zig-out", "compile_commands.json" },
       })
 
-      -- Terraform / HCL
-      vim.lsp.config("terraformls", {
-        filetypes = { "terraform", "terraform-vars", "hcl" },
-      })
-
       local toolchain = require("core.toolchain")
       toolchain.ensure_mason_path()
 
-      local enabled = {
-        "clangd",
-        "lua_ls",
-        "basedpyright",
-        "gopls",
-        "ts_ls",
-        "html",
-        "cssls",
-        "jsonls",
-        "yamlls",
-      }
+      local enabled = vim.list_extend({ "clangd", "lua_ls", "basedpyright", "gopls" },
+        vim.tbl_keys(toolchain.NODE_LANGUAGE_SERVERS))
       for srv, bin in pairs(toolchain.SECONDARY_SERVER_BINS) do
         if toolchain.has_exe(bin) then
           enabled[#enabled + 1] = srv

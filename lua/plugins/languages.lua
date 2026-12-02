@@ -16,6 +16,7 @@ return {
     "ray-x/go.nvim",
     dependencies = { "ray-x/guihua.lua" },
     ft = { "go", "gomod", "gowork", "gotmpl" },
+    filetype_replay = { "filetypeplugin", "NoAutoComment", "go.filetype", "GoKeymaps" },
     config = function()
       require("go").setup({
         lsp_cfg = false,
@@ -43,17 +44,17 @@ return {
         pattern = { "go" },
         callback = function(event)
           local map = function(keys, func, desc)
-            vim.keymap.set("n", keys, func, { buffer = event.buf, desc = "Go: " .. desc })
+            vim.keymap.set("n", keys, func, { buf = event.buf, desc = "Go: " .. desc })
           end
 
           map("<leader>Gt", "<cmd>GoTest<cr>", "Run tests")
           map("<leader>Gf", "<cmd>GoTestFunc<cr>", "Test function")
-          map("<leader>Gc", "<cmd>GoCoverage<cr>", "Toggle coverage")
-          map("<leader>Ga", require_go_tool("gomodifytags", "GoAddTag", "go install github.com/fatih/gomodifytags@latest"), "Add struct tags")
-          map("<leader>Gr", require_go_tool("gomodifytags", "GoRmTag", "go install github.com/fatih/gomodifytags@latest"), "Remove struct tags")
-          map("<leader>Gi", require_go_tool("impl", "GoImpl", "go install github.com/josharian/impl@latest"), "Implement interface")
+          map("<leader>Gc", "<cmd>Build coverage<cr>", "Run package coverage")
+          map("<leader>Ga", function() require("languages.go").modify_json_tags(true) end, "Add JSON struct tags")
+          map("<leader>Gr", function() require("languages.go").modify_json_tags(false) end, "Remove JSON struct tags")
+          map("<leader>Gi", function() require("languages.go").implement_interface() end, "Implement interface")
           map("<leader>Ge", require_go_tool("iferr", "GoIfErr", "go install github.com/koron/iferr@latest"), "Generate if err")
-          map("<leader>Gl", require_go_tool("golangci-lint", "GoLint", "install golangci-lint"), "Lint")
+          map("<leader>Gl", "<cmd>Lint<cr>", "Lint")
           map("<leader>Gd", function() require("dap").continue() end, "Start debugger")
           map("<leader>GD", function() require("dap").terminate() end, "Stop debugger")
           map("<leader>Gv", "<cmd>GoVet<cr>", "Vet")
@@ -69,6 +70,7 @@ return {
     "mrcjkb/rustaceanvim",
     version = "^9",
     ft = { "rust", "toml" },
+    filetype_replay = { "filetypeplugin", "NoAutoComment" },
     init = function()
       vim.g.rustaceanvim = function()
         return {
@@ -82,7 +84,7 @@ return {
             capabilities = require("core.lsp").capabilities(),
             on_attach = function(_, bufnr)
               local map = function(keys, func, desc)
-                vim.keymap.set("n", keys, func, { buffer = bufnr, desc = "Rust: " .. desc })
+                vim.keymap.set("n", keys, func, { buf = bufnr, desc = "Rust: " .. desc })
               end
 
               map("<leader>re", "<cmd>RustLsp expandMacro<cr>", "Expand macro")
@@ -148,6 +150,7 @@ return {
     "p00f/clangd_extensions.nvim",
     lazy = true,
     ft = { "c", "cpp", "objc", "objcpp", "cuda" },
+    filetype_replay = "ClangdKeymaps",
     opts = {
       ast = {
         role_icons = plain_icons and {
@@ -195,7 +198,7 @@ return {
         pattern = { "c", "cpp", "objc", "objcpp", "cuda" },
         callback = function(event)
           local map = function(keys, func, desc)
-            vim.keymap.set("n", keys, func, { buffer = event.buf, desc = "Clangd: " .. desc })
+            vim.keymap.set("n", keys, func, { buf = event.buf, desc = "Clangd: " .. desc })
           end
 
           map("<leader>ch", "<cmd>ClangdSwitchSourceHeader<cr>", "Switch source/header")

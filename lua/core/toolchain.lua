@@ -85,14 +85,27 @@ M.SECONDARY_PACKAGES = {
   { "terraform-ls" },
 }
 
--- Executable mapping for secondary LSP configs so inactive/missing stacks do not
--- clutter :checkhealth vim.lsp while activating cleanly as soon as installed.
+-- Node servers can be installed in a workspace even when absent from PATH.
+M.NODE_LANGUAGE_SERVERS = {
+  ansiblels = { "ansible-language-server", "--stdio" },
+  bashls = { "bash-language-server", "start" },
+  cssls = { "vscode-css-language-server", "--stdio" },
+  docker_compose_language_service = { "docker-compose-langserver", "--stdio" },
+  html = { "vscode-html-language-server", "--stdio" },
+  jsonls = { "vscode-json-language-server", "--stdio" },
+  ts_ls = { "typescript-language-server", "--stdio" },
+  tsc = { "tsc", "--lsp", "--stdio" },
+  yamlls = { "yaml-language-server", "--stdio" },
+}
+
+M.NODE_WORKSPACE_MARKERS = {
+  "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml", "bun.lock", "bun.lockb",
+}
+
+-- Executable mapping for secondary servers that use PATH.
 M.SECONDARY_SERVER_BINS = {
-  ansiblels = "ansible-language-server",
-  bashls = "bash-language-server",
   cmake = "cmake-language-server",
   dockerls = "docker-langserver",
-  docker_compose_language_service = "docker-compose-langserver",
   groovyls = "groovy-language-server",
   helm_ls = "helm_ls",
   lemminx = "lemminx",
@@ -126,6 +139,24 @@ function M.has_exe(bin)
     return true
   end
   return vim.fn.executable(M.MASON_BIN .. "/" .. bin) == 1
+end
+
+function M.node_executable(root, name)
+  if root then
+    local path = vim.fs.joinpath(root, "node_modules", ".bin", name)
+    if vim.fn.executable(path) == 1 then return path end
+
+    local boundary = require("core.project").git_root(root) or vim.fs.root(root, M.NODE_WORKSPACE_MARKERS)
+    if boundary and boundary ~= root then
+      for directory in vim.fs.parents(root) do
+        path = vim.fs.joinpath(directory, "node_modules", ".bin", name)
+        if vim.fn.executable(path) == 1 then return path end
+        if directory == boundary then break end
+      end
+    end
+  end
+  local path = vim.fn.exepath(name)
+  return path ~= "" and path or nil
 end
 
 function M.is_immutable_env()
