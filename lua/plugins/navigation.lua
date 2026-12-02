@@ -1,4 +1,5 @@
 local plain_icons = vim.env.NVIM_PLAIN_ICONS == "1"
+local startup_ms
 
 -- Harpoon 2 working-set keybindings
 local function harpoon_add()
@@ -291,6 +292,23 @@ return {
     "folke/snacks.nvim",
     priority = 1000,
     lazy = false,
+    init = function()
+      vim.api.nvim_create_autocmd("VimEnter", {
+        once = true,
+        callback = function()
+          local seconds, microseconds = vim.uv.gettimeofday()
+          local elapsed_us = seconds * 1e6 + microseconds - vim.v.starttime / 1e3
+          if elapsed_us >= 0 then
+            startup_ms = elapsed_us / 1e3
+          end
+
+          local dashboard = package.loaded["snacks.dashboard"]
+          if dashboard then
+            vim.schedule(dashboard.update)
+          end
+        end,
+      })
+    end,
     opts = {
       dashboard = {
         enabled = vim.fn.argc(-1) == 0,
@@ -312,12 +330,15 @@ return {
           { section = "keys", gap = 1, padding = 1 },
           function()
             local stats = require("core.pack").stats()
+            local footer = " plugins loaded"
+            if startup_ms then
+              footer = footer .. string.format(" · Neovim startup %.2f ms", startup_ms)
+            end
             return {
               align = "center",
               text = {
-                { "⚡ Neovim loaded ", hl = "footer" },
                 { stats.loaded .. "/" .. stats.count, hl = "special" },
-                { string.format(" plugins in %.2f ms", stats.startuptime), hl = "footer" },
+                { footer, hl = "footer" },
               },
             }
           end,
