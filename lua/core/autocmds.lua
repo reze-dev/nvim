@@ -72,7 +72,7 @@ autocmd("FileType", {
     vim.bo[event.buf].buflisted = false
     vim.keymap.set("n", "q", function()
       pcall(vim.cmd, "close")
-    end, { buffer = event.buf, silent = true, nowait = true, desc = "Close window" })
+    end, { buf = event.buf, silent = true, nowait = true, desc = "Close window" })
   end,
 })
 
@@ -103,11 +103,18 @@ autocmd("BufWritePre", {
   pattern = "*",
   callback = function(event)
     local buf = vim.bo[event.buf]
-    if vim.b[event.buf].bigfile or not vim.g.trim_whitespace or buf.binary or buf.buftype ~= "" or not buf.modifiable then
+    if not vim.g.trim_whitespace or buf.binary or not buf.modifiable then
       return
     end
     local ft = buf.filetype
-    if ft == "markdown" or ft == "gitcommit" or ft == "diff" or ft == "patch" then
+    if ft == "markdown" or ft == "markdown.mdx" or ft == "gitcommit" or ft == "diff" or ft == "patch" then
+      return
+    end
+    local editorconfig = vim.b[event.buf].editorconfig
+    if type(editorconfig) == "table" and editorconfig.trim_trailing_whitespace ~= nil then
+      return
+    end
+    if not require("core.format").autoformat_enabled(event.buf) then
       return
     end
     vim.api.nvim_buf_call(event.buf, function()
@@ -118,21 +125,14 @@ autocmd("BufWritePre", {
   end,
 })
 
--- Check if file changed when its window is focused
-autocmd({ "FocusGained", "TermClose", "TermLeave" }, {
-  group = augroup("Checktime", { clear = true }),
-  callback = function()
-    if vim.bo.buftype ~= "nofile" then
-      vim.cmd("checktime")
-    end
-  end,
-})
-
 -- Wrap and spell check in text filetypes
 autocmd("FileType", {
   group = augroup("WrapSpell", { clear = true }),
   pattern = { "text", "plaintex", "typst", "gitcommit", "markdown" },
-  callback = function()
+  callback = function(event)
+    if vim.b[event.buf].bigfile then
+      return
+    end
     vim.opt_local.wrap = true
     vim.opt_local.spell = true
   end,
@@ -156,14 +156,15 @@ autocmd("FileType", {
   end,
 })
 
--- Terminal: no line numbers, enter insert mode
+-- Start typing in foreground job terminals. Snacks controls its own entry mode.
 autocmd("TermOpen", {
-  group = augroup("TermSettings", { clear = true }),
-  callback = function()
-    vim.opt_local.number = false
-    vim.opt_local.relativenumber = false
-    vim.opt_local.signcolumn = "no"
-    vim.cmd("startinsert")
+  group = augroup("InteractiveTerminal", { clear = true }),
+  callback = function(event)
+    if vim.fn.win_gettype() == "autocmd" or vim.b[event.buf].snacks_terminal then return end
+    local channel = vim.api.nvim_get_chan_info(vim.bo[event.buf].channel)
+    if channel.stream == "job" and channel.mode == "terminal" then
+      vim.cmd.startinsert()
+    end
   end,
 })
 
@@ -171,24 +172,41 @@ autocmd("TermOpen", {
 autocmd("BufReadPre", {
   group = augroup("BigFile", { clear = true }),
   callback = function(event)
-    local ok, stat = pcall(vim.uv.fs_stat, event.match)
-    if ok and stat and stat.size and stat.size > 1024 * 1024 then
-      vim.b[event.buf].bigfile = true
-      vim.b[event.buf].ibl_disable = true
-      vim.bo[event.buf].swapfile = false
-      vim.bo[event.buf].undofile = false
+    local state, options = vim.b[event.buf], vim.bo[event.buf]
+    local stat = vim.uv.fs_stat(event.match)
+    if stat and stat.size > 1024 * 1024 then
+      state.bigfile_restore = state.bigfile_restore or {
+        undofile = options.undofile,
+        swapfile = options.swapfile,
+        ibl_disable = state.ibl_disable,
+      }
+      state.bigfile = true
+      state.ibl_disable = true
+      options.swapfile = false
+      options.undofile = false
       vim.opt_local.foldmethod = "manual"
       vim.opt_local.foldexpr = "0"
       vim.opt_local.spell = false
+    elseif state.bigfile_restore then
+      local restore = state.bigfile_restore
+      state.bigfile, state.bigfile_restore = nil, nil
+      state.ibl_disable = restore.ibl_disable
+      options.swapfile, options.undofile = restore.swapfile, restore.undofile
+      if options.syntax == "OFF" then
+        options.syntax = options.filetype
+      end
     end
   end,
 })
 
-autocmd("BufReadPost", {
+autocmd({ "BufReadPost", "BufWinEnter" }, {
   group = augroup("BigFileSyntax", { clear = true }),
   callback = function(event)
     if vim.b[event.buf].bigfile then
       vim.bo[event.buf].syntax = "OFF"
+      if event.event == "BufWinEnter" then
+        vim.opt_local.spell = false
+      end
     end
   end,
 })
