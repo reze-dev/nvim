@@ -2,10 +2,12 @@ local M = {}
 
 local plugins = {}
 local loaded = {}
+local mounting = {}
 local configured = {}
+local configuring = {}
 local active_count = 0
 local total_count = 0
-local start_ns = vim.uv.hrtime()
+local setup_ms = 0
 local ui_ready = false
 local module_index = nil
 
@@ -103,6 +105,9 @@ local function add_spec(raw, is_dep)
   if raw.main then
     entry.main = raw.main
   end
+  if raw.filetype_replay then
+    entry.filetype_replay = list_or_nil(raw.filetype_replay)
+  end
   if raw.build then
     entry.build = raw.build
   end
@@ -195,49 +200,76 @@ local function resolve_main(entry)
   return base
 end
 
-local function configure_entry(entry)
-  if configured[entry.name] then
-    return
-  end
-  configured[entry.name] = true
-  for _, dep_name in ipairs(entry.deps) do
-    local dep = plugins[dep_name]
-    if dep then
-      configure_entry(dep)
-    end
-  end
+local function report_failure(entry, stage, err)
+  entry.failure = stage
+  vim.notify(("Plugin %s failed during %s: %s"):format(entry.name, stage, tostring(err)), vim.log.levels.WARN)
+end
 
+local function run_config(entry)
   local opts = resolve_opts(entry)
   if type(entry.config) == "function" then
     entry.config(entry, opts)
   elseif entry.config == true or #entry.opts_list > 0 or entry.main then
     local mod = resolve_main(entry)
-    local ok, pkg = pcall(require, mod)
-    if ok and type(pkg) == "table" and type(pkg.setup) == "function" then
-      pkg.setup(opts)
+    local pkg = require(mod)
+    assert(type(pkg) == "table" and type(pkg.setup) == "function", mod .. ".setup is unavailable")
+    pkg.setup(opts)
+  end
+end
+
+local function configure_entry(entry)
+  local name = entry.name
+  if configured[name] or configuring[name] then
+    return true
+  end
+  if entry.failure or not loaded[name] then
+    return false
+  end
+  configuring[name] = true
+  for _, dep_name in ipairs(entry.deps) do
+    if not configure_entry(plugins[dep_name]) then
+      configuring[name] = nil
+      report_failure(entry, "dependency setup", dep_name .. " is unavailable")
+      return false
     end
   end
-  vim.api.nvim_exec_autocmds("User", { pattern = "PackLoad", data = entry.name, modeline = false })
+  local ok, err = xpcall(run_config, debug.traceback, entry)
+  configuring[name] = nil
+  if not ok then
+    report_failure(entry, "setup", err)
+    return false
+  end
+  configured[name] = true
+  active_count = active_count + 1
+  local notified, notify_err = pcall(vim.api.nvim_exec_autocmds, "User", {
+    pattern = "PackLoad", data = name, modeline = false,
+  })
+  if not notified then
+    vim.notify(("PackLoad callback failed for %s: %s"):format(name, notify_err), vim.log.levels.WARN)
+  end
+  return true
 end
 
 local function packadd_tree(name, visited)
-  if loaded[name] or visited[name] then
-    return
-  end
-  visited[name] = true
   local entry = plugins[name]
-  if not entry then
-    return
+  if not entry or entry.failure then
+    return false
   end
-  for _, dep_name in ipairs(entry.deps) do
-    packadd_tree(dep_name, visited)
+  if loaded[name] or mounting[name] or visited[name] then
+    return true
   end
   if not entry.installed then
-    return
+    report_failure(entry, "installation", "checkout unavailable. Check the network and restart Neovim")
+    return false
+  end
+  visited[name] = true
+  for _, dep_name in ipairs(entry.deps) do
+    if not packadd_tree(dep_name, visited) then
+      report_failure(entry, "dependency loading", dep_name .. " is unavailable")
+      return false
+    end
   end
 
-  loaded[name] = true
-  active_count = active_count + 1
   if entry.stub_cmds then
     for _, cmd in ipairs(entry.stub_cmds) do
       pcall(vim.api.nvim_del_user_command, cmd)
@@ -251,14 +283,24 @@ local function packadd_tree(name, visited)
     entry.stub_groups = nil
   end
 
-  vim.cmd.packadd({ vim.fn.escape(name, " "), magic = { file = false } })
-  if vim.v.vim_did_enter == 1 and entry.path and vim.uv.fs_stat(entry.path .. "/after/plugin") then
-    local after_paths = vim.fn.glob(entry.path .. "/after/plugin/**/*.{vim,lua}", false, true)
-    for _, path in ipairs(after_paths) do
-      vim.cmd.source({ path, magic = { file = false } })
+  mounting[name] = true
+  local ok, err = pcall(function()
+    vim.cmd.packadd({ vim.fn.escape(name, " "), magic = { file = false } })
+    if vim.v.vim_did_enter == 1 and entry.path and vim.uv.fs_stat(entry.path .. "/after/plugin") then
+      local after_paths = vim.fn.glob(entry.path .. "/after/plugin/**/*.{vim,lua}", false, true)
+      for _, path in ipairs(after_paths) do
+        vim.cmd.source({ path, magic = { file = false } })
+      end
     end
-  end
+  end)
+  mounting[name] = nil
   module_index = nil
+  if not ok then
+    report_failure(entry, "runtime loading", err)
+    return false
+  end
+  loaded[name] = true
+  return true
 end
 
 --- Load one or more managed plugins along with their dependency trees.
@@ -267,13 +309,38 @@ function M.load(names)
   local pending = {}
   local visited = {}
   for _, name in ipairs(list) do
-    if plugins[name] and not loaded[name] then
+    if plugins[name] then
       packadd_tree(name, visited)
       pending[#pending + 1] = plugins[name]
     end
   end
+  local ok = #pending == #list
   for _, entry in ipairs(pending) do
-    configure_entry(entry)
+    if not configure_entry(entry) then
+      ok = false
+    end
+  end
+  return ok
+end
+
+local function replay_filetype(names, buffer)
+  local groups = {}
+  for _, name in ipairs(names) do
+    if configured[name] then
+      local replay = plugins[name].filetype_replay
+      if not replay then
+        vim.api.nvim_exec_autocmds("FileType", { buf = buffer, modeline = false })
+        return
+      end
+      for _, group in ipairs(replay) do groups[group] = true end
+    end
+  end
+  -- Replay only the new plugin's handlers and any native runtime groups it needs.
+  for _, handler in ipairs(vim.api.nvim_get_autocmds({ event = "FileType" })) do
+    if groups[handler.group_name] then
+      groups[handler.group_name] = nil
+      vim.api.nvim_exec_autocmds("FileType", { group = handler.group, buf = buffer, modeline = false })
+    end
   end
 end
 
@@ -325,45 +392,43 @@ local function register_event_triggers()
             end
             if #to_load > 0 then
               M.load(to_load)
-              vim.api.nvim_exec_autocmds("FileType", { buffer = ev.buf, modeline = false })
+              replay_filetype(to_load, ev.buf)
             end
           end,
         })
       end
     else
-      local patterns = {}
-      local seen = {}
+      local by_pattern = {}
       for _, item in ipairs(specs) do
-        for _, p in ipairs(item.patterns) do
-          if not seen[p] then
-            seen[p] = true
-            patterns[#patterns + 1] = p
-          end
+        for _, pattern in ipairs(item.patterns) do
+          by_pattern[pattern] = by_pattern[pattern] or {}
+          by_pattern[pattern][item.plugin] = true
         end
       end
-      vim.api.nvim_create_autocmd(event_name, {
-        group = group,
-        pattern = patterns,
-        once = true,
-        callback = function(ev)
-          pcall(vim.api.nvim_del_augroup_by_id, group)
-          local to_load = {}
-          for _, item in ipairs(specs) do
-            if not loaded[item.plugin] then
-              to_load[#to_load + 1] = item.plugin
+      for pattern, names in pairs(by_pattern) do
+        vim.api.nvim_create_autocmd(event_name, {
+          group = group,
+          pattern = pattern,
+          once = true,
+          callback = function(ev)
+            local to_load = {}
+            for name in pairs(names) do
+              if not loaded[name] and not plugins[name].failure then
+                to_load[#to_load + 1] = name
+              end
             end
-          end
-          if #to_load > 0 then
-            M.load(to_load)
-            if event_name == "BufReadPost" or event_name == "BufWritePre" or event_name == "InsertEnter" or event_name == "CmdlineEnter" then
-              vim.api.nvim_exec_autocmds(event_name, {
-                buffer = ev.buf and vim.api.nvim_buf_is_valid(ev.buf) and ev.buf or nil,
-                modeline = false,
-              })
+            if #to_load > 0 then
+              M.load(to_load)
+              if event_name == "BufReadPost" or event_name == "BufWritePre" then
+                vim.api.nvim_exec_autocmds(event_name, {
+                  buf = ev.buf and vim.api.nvim_buf_is_valid(ev.buf) and ev.buf or nil,
+                  modeline = false,
+                })
+              end
             end
-          end
-        end,
-      })
+          end,
+        })
+      end
     end
   end
 
@@ -403,7 +468,7 @@ local function register_cmd_triggers()
       entry.stub_cmds = entry.cmds
       for _, cmd in ipairs(entry.cmds) do
         vim.api.nvim_create_user_command(cmd, function(ev)
-          M.load(entry.name)
+          if not M.load(entry.name) then return end
           vim.cmd({
             cmd = cmd,
             args = ev.fargs,
@@ -412,7 +477,15 @@ local function register_cmd_triggers()
             range = ev.range > 0 and { ev.line1, ev.line2 } or nil,
             count = ev.count ~= -1 and ev.count or nil,
           })
-        end, { nargs = "*", range = true, bang = true, complete = "file" })
+        end, {
+          nargs = "*",
+          range = true,
+          bang = true,
+          complete = function(_, line, cursor)
+            if not M.load(entry.name) then return {} end
+            return vim.fn.getcompletion(line:sub(1, cursor), "cmdline")
+          end,
+        })
       end
     end
   end
@@ -447,13 +520,11 @@ local function register_key_triggers()
           end
         elseif type(rhs) == "function" then
           vim.keymap.set(mode, lhs, function()
-            M.load(entry.name)
-            return rhs()
+            if M.load(entry.name) then return rhs() end
           end, kopts)
         elseif type(rhs) == "string" then
           vim.keymap.set(mode, lhs, function()
-            M.load(entry.name)
-            replay_key_rhs(rhs)
+            if M.load(entry.name) then replay_key_rhs(rhs) end
           end, kopts)
         end
       end
@@ -488,10 +559,10 @@ local function lua_autoloader(modname)
   end
   module_index = module_index or build_module_index()
   local plug = module_index[root]
-  if not plug or loaded[plug] then
+  if not plug or loaded[plug] or mounting[plug] or plugins[plug].failure then
     return nil
   end
-  M.load(plug)
+  if not M.load(plug) then return nil end
   local existing = package.loaded[modname]
   if existing ~= nil then
     return function()
@@ -523,7 +594,7 @@ local function register_build_hooks()
         return
       end
       vim.schedule(function()
-        M.load(entry.name)
+        if not M.load(entry.name) then return end
         if type(entry.build) == "function" then
           local ok_fn, fn_err = pcall(entry.build, entry, data)
           if not ok_fn then
@@ -542,9 +613,14 @@ end
 
 local function register_commands()
   vim.api.nvim_create_user_command("PackUpdate", function(ev)
-    local names = #ev.fargs > 0 and ev.fargs or nil
-    vim.pack.update(names, { force = ev.bang })
-  end, { nargs = "*", bang = true, desc = "Update vim.pack plugins" })
+    vim.cmd.packupdate({ args = ev.fargs, bang = ev.bang, mods = ev.smods })
+  end, {
+    nargs = "*", bang = true, desc = "Update vim.pack plugins",
+    complete = function(_, line, cursor)
+      local native_line = line:sub(1, cursor):gsub("%f[%w]PackUpdate%f[%W]", "packupdate", 1)
+      return vim.fn.getcompletion(native_line, "cmdline")
+    end,
+  })
 
   vim.api.nvim_create_user_command("PackRestore", function()
     vim.pack.update(nil, { target = "lockfile" })
@@ -566,12 +642,14 @@ local function register_commands()
 
   vim.api.nvim_create_user_command("PackStatus", function()
     local lines = {
-      string.format("vim.pack: %d/%d plugins loaded in session (%.2f ms)", active_count, total_count, (vim.uv.hrtime() - start_ns) / 1e6),
+      string.format("vim.pack: %d/%d plugins loaded (initial setup %.2f ms)", active_count, total_count, setup_ms),
     }
     local names = vim.tbl_keys(plugins)
     table.sort(names)
     for _, name in ipairs(names) do
-      local state = loaded[name] and "loaded" or (plugins[name].installed and "lazy" or "missing")
+      local entry = plugins[name]
+      local state = entry.failure and ("failed (" .. entry.failure .. ")")
+        or (configured[name] and "loaded" or (entry.installed and "deferred" or "missing"))
       lines[#lines + 1] = string.format("  %-30s %s", name, state)
     end
     vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO)
@@ -579,9 +657,8 @@ local function register_commands()
 end
 
 --- Register plugin specs, provision via vim.pack, and bind native lazy triggers.
-function M.setup(raw_specs, opts)
-  opts = opts or {}
-  start_ns = opts.start_ns or start_ns
+function M.setup(raw_specs)
+  local started = vim.uv.hrtime()
   for _, raw in ipairs(raw_specs) do
     add_spec(raw, false)
   end
@@ -626,7 +703,8 @@ function M.setup(raw_specs, opts)
 
   for _, entry in ipairs(sorted) do
     if type(entry.init) == "function" then
-      entry.init(entry)
+      local initialized, init_err = xpcall(entry.init, debug.traceback, entry)
+      if not initialized then report_failure(entry, "init", init_err) end
     end
   end
 
@@ -645,6 +723,7 @@ function M.setup(raw_specs, opts)
   register_key_triggers()
   table.insert(package.loaders, lua_autoloader)
   register_commands()
+  setup_ms = (vim.uv.hrtime() - started) / 1e6
 end
 
 function M.dir(name)
@@ -652,7 +731,7 @@ function M.dir(name)
 end
 
 function M.is_loaded(name)
-  return loaded[name] == true
+  return configured[name] == true
 end
 
 function M.list()
@@ -663,7 +742,7 @@ function M.stats()
   return {
     count = total_count,
     loaded = active_count,
-    startuptime = (vim.uv.hrtime() - start_ns) / 1e6,
+    startuptime = setup_ms,
   }
 end
 

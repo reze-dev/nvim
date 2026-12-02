@@ -193,8 +193,9 @@ end
 local function ensure_base46()
   local base46 = package.loaded.base46
   if not base46 then
-    if package.loaded["core.pack"] then
-      require("core.pack").load("base46")
+    local pack = package.loaded["core.pack"]
+    if pack and not pack.load("base46") then
+      return nil
     end
     base46 = require("base46")
     local integrations = {}
@@ -226,6 +227,9 @@ end
 
 function M.compile(theme)
   local base46 = ensure_base46()
+  if not base46 then
+    return nil, "Base46 is unavailable. See :PackStatus for details"
+  end
   local tbl = base46.theme_tables[theme] or base46.get_builtin_theme(theme)
   if not tbl then
     return nil, "Theme not found: " .. tostring(theme)
@@ -414,7 +418,9 @@ function M.palette()
 end
 
 function M.list_themes()
-  ensure_base46()
+  if not ensure_base46() then
+    return {}
+  end
   local names = {}
   for _, path in ipairs(vim.api.nvim_get_runtime_file("colors/base46-*.lua", true)) do
     names[#names + 1] = vim.fn.fnamemodify(path, ":t:r"):sub(8)
@@ -456,8 +462,7 @@ function M.pick()
         confirmed = true
         picker:close()
         if item and item.theme then
-          M.apply(item.theme)
-          if not M.write_base46_theme(item.theme) then
+          if M.apply(item.theme) and not M.write_base46_theme(item.theme) then
             vim.notify("Could not persist the Base46 theme", vim.log.levels.WARN)
           end
         end
@@ -468,8 +473,7 @@ function M.pick()
 
   vim.ui.select(names, { prompt = "Base46 theme" }, function(choice)
     if choice then
-      M.apply(choice)
-      if not M.write_base46_theme(choice) then
+      if M.apply(choice) and not M.write_base46_theme(choice) then
         vim.notify("Could not persist the Base46 theme", vim.log.levels.WARN)
       end
     end
@@ -507,8 +511,9 @@ function M.setup()
       end
       vim.notify(("Compiled %d Base46 themes"):format(#names), vim.log.levels.INFO)
     else
-      M.apply(target, { recompile = true })
-      vim.notify("Compiled Base46 theme: " .. target, vim.log.levels.INFO)
+      if M.apply(target, { recompile = true }) then
+        vim.notify("Compiled Base46 theme: " .. target, vim.log.levels.INFO)
+      end
     end
   end, {
     nargs = "?",
@@ -531,7 +536,9 @@ function M.setup()
   ) then
     target = saved
   end
-  M.apply(target)
+  if not M.apply(target) then
+    vim.cmd.colorscheme("habamax")
+  end
 end
 
 return M
