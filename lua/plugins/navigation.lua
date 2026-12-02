@@ -43,12 +43,89 @@ for _, arg in ipairs(vim.fn.argv()) do
   end
 end
 
+local function toggle_project_terminal(position, count)
+  local terminal = vim.bo.buftype == "terminal" and vim.b.snacks_terminal
+  local cwd = terminal and terminal.cwd or require("core.project").root()
+  Snacks.terminal.toggle(nil, { cwd = cwd, count = count, win = { position = position } })
+end
+
 local function toggle_float_terminal()
-  if vim.bo.buftype == "terminal" then
-    vim.cmd.hide()
-  else
-    Snacks.terminal.toggle(nil, { cwd = require("core.project").root(), win = { position = "float" } })
+  toggle_project_terminal("float", 1)
+end
+
+local function in_git_repository(action)
+  return function()
+    local project = require("core.project")
+    local file = vim.bo.buftype == "" and vim.api.nvim_buf_get_name(0) or ""
+    local root = project.git_root(file ~= "" and file or project.root())
+    if not root then
+      vim.notify("No Git repository for the current buffer", vim.log.levels.INFO)
+      return
+    end
+    return action({ cwd = root })
   end
+end
+
+local function git_picker(source)
+  return in_git_repository(function(opts)
+    if source == "git_log" or source == "git_log_file" then
+      opts.confirm = "focus_preview"
+    end
+    return Snacks.picker[source](opts)
+  end)
+end
+
+local function find_projects(opts, ctx)
+  local project = require("core.project")
+  local roots = vim.deepcopy(opts.projects or {})
+  if opts.recent then
+    vim.list_extend(roots, project.recent_roots())
+  end
+  local patterns = vim.list_extend(vim.deepcopy(opts.patterns or {}), project.marker_names())
+  return require("snacks.picker.source.recent").projects(vim.tbl_extend("force", opts, {
+    recent = false,
+    projects = roots,
+    patterns = vim.list.unique(patterns),
+  }), ctx)
+end
+
+local function open_project(picker, item)
+  picker:close()
+  if not item then return end
+  local directory = Snacks.picker.util.path(item)
+  vim.schedule(function()
+    local ok, previous_directory = pcall(vim.fn.chdir, directory, "tabpage")
+    if not ok or previous_directory == "" then
+      vim.notify("Could not enter project directory: " .. (directory or "unknown"), vim.log.levels.WARN)
+      return
+    end
+    local restored = false
+    local observer = vim.api.nvim_create_autocmd("SessionLoadPost", {
+      once = true,
+      callback = function() restored = true end,
+    })
+    local previous = vim.api.nvim_get_current_buf()
+    local scratch
+    local success, err = pcall(function()
+      local persistence = require("persistence")
+      if vim.fn.haslocaldir(-1, -1, previous) == 1
+          or vim.bo[previous].modified and (vim.fn.filereadable(persistence.current()) == 1
+            or vim.fn.filereadable(persistence.current({ branch = false })) == 1) then
+        -- Start the session from the selected directory and keep the previous buffer hidden.
+        vim.cmd.enew({ mods = { hide = true, keepalt = true } })
+        scratch = vim.api.nvim_get_current_buf()
+      end
+      persistence.load()
+    end)
+    if not success then vim.notify("Could not restore the project session: " .. tostring(err), vim.log.levels.WARN) end
+    if not restored then
+      vim.api.nvim_del_autocmd(observer)
+      if scratch and vim.api.nvim_get_current_buf() == scratch then
+        vim.api.nvim_set_current_buf(previous)
+      end
+      Snacks.picker.files({ cwd = directory })
+    end
+  end)
 end
 
 local oil_columns = {}
@@ -84,8 +161,9 @@ return {
       local group = vim.api.nvim_create_augroup("OilDirectoryBootstrap", { clear = true })
       local function load_and_replay(ev)
         vim.api.nvim_del_augroup_by_id(group)
-        require("core.pack").load("oil.nvim")
-        vim.api.nvim_exec_autocmds(ev.event, { group = "Oil", buffer = ev.buf, modeline = false })
+        if require("core.pack").load("oil.nvim") then
+          vim.api.nvim_exec_autocmds(ev.event, { group = "Oil", buf = ev.buf, modeline = false })
+        end
       end
       vim.api.nvim_create_autocmd("BufAdd", {
         group = group,
@@ -250,8 +328,22 @@ return {
         enabled = true,
         ui_select = true,
         icons = { files = { enabled = not plain_icons } },
+        sources = { projects = { finder = find_projects, confirm = open_project } },
       },
       scope = { enabled = true },
+      terminal = {
+        win = {
+          keys = { term_normal = false },
+          on_win = function(win)
+            -- Closing the live terminal during ExitPre can stall Neovim shutdown.
+            -- Let Neovim terminate the job as part of its normal exit instead.
+            -- Snacks registers its window events after this callback.
+            win.events = vim.tbl_filter(function(event)
+              return event.event ~= "ExitPre"
+            end, win.events)
+          end,
+        },
+      },
       lazygit = { enabled = true },
       notifier = { enabled = true, style = "compact" },
       quickfile = { enabled = true },
@@ -264,10 +356,10 @@ return {
       { "<C-/>", toggle_float_terminal, desc = "Toggle project terminal" },
       { "<C-_>", toggle_float_terminal, desc = "Toggle project terminal" },
       { "<leader>th", function()
-        Snacks.terminal.toggle(nil, { cwd = require("core.project").root(), count = 2, win = { position = "bottom" } })
+        toggle_project_terminal("bottom", 2)
       end, desc = "Toggle horizontal project terminal" },
       { "<leader>tv", function()
-        Snacks.terminal.toggle(nil, { cwd = require("core.project").root(), count = 3, win = { position = "right" } })
+        toggle_project_terminal("right", 3)
       end, desc = "Toggle vertical project terminal" },
       { "<leader>f/", function() Snacks.picker.lines() end, desc = "Find line in buffer" },
       { "<leader>ff", function() Snacks.picker.files({ cwd = require("core.project").root(), hidden = true }) end, desc = "Find files" },
@@ -284,21 +376,21 @@ return {
       { "<leader>fm", function() Snacks.picker.marks() end, desc = "Marks" },
       { "<leader>fs", function() Snacks.picker.lsp_symbols() end, desc = "Document symbols" },
       { "<leader>fS", function() Snacks.picker.lsp_workspace_symbols() end, desc = "Workspace symbols" },
-      { "<leader>fG", function() Snacks.picker.git_files({ cwd = require("core.project").root() }) end, desc = "Find tracked files" },
+      { "<leader>fG", git_picker("git_files"), desc = "Find tracked files" },
       { "<leader>fp", function() Snacks.picker.projects() end, desc = "Switch project" },
       { "<leader>pp", function() Snacks.picker.projects() end, desc = "Switch project" },
       { "<leader>fj", function() Snacks.picker.jumps() end, desc = "Jump history" },
-      { "<leader>gH", function() Snacks.picker.git_log_file() end, desc = "Git file history" },
-      { "<leader>gc", function() Snacks.picker.git_log() end, desc = "Git commits" },
-      { "<leader>gt", function() Snacks.picker.git_status() end, desc = "Git status" },
+      { "<leader>gH", git_picker("git_log_file"), desc = "Git file history" },
+      { "<leader>gc", git_picker("git_log"), desc = "Git commits" },
+      { "<leader>gt", git_picker("git_status"), desc = "Git status" },
       { "<leader><leader>", function() Snacks.picker.resume() end, desc = "Resume last search" },
       { "<leader>un", function() Snacks.notifier.hide() end, desc = "Dismiss notifications" },
       { "<leader>snl", "<cmd>messages 1<cr>", desc = "Last editor message" },
       { "<leader>snh", function() Snacks.notifier.show_history() end, desc = "Notification history" },
       { "<leader>sna", "<cmd>messages<cr>", desc = "Editor messages" },
       { "<leader>snd", function() Snacks.notifier.hide() end, desc = "Dismiss notifications" },
-      { "<leader>gg", function() Snacks.lazygit() end, desc = "Lazygit" },
-      { "<leader>gl", function() Snacks.lazygit.log() end, desc = "Lazygit log (cwd)" },
+      { "<leader>gg", in_git_repository(function(opts) return Snacks.lazygit(opts) end), desc = "Lazygit" },
+      { "<leader>gl", in_git_repository(function(opts) return Snacks.lazygit.log(opts) end), desc = "Lazygit log" },
     },
   },
 

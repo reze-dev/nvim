@@ -42,7 +42,7 @@ return {
 
         local function map(mode, l, r, opts)
           opts = opts or {}
-          opts.buffer = bufnr
+          opts.buf = bufnr
           vim.keymap.set(mode, l, r, opts)
         end
 
@@ -62,10 +62,18 @@ return {
           end
         end, { desc = "Previous git hunk" })
 
+        for lhs, flags in pairs({ ["]x"] = "W", ["[x"] = "bW" }) do
+          map("n", lhs, function()
+            if vim.fn.search([[^<\{7,}\%(\s\|$\)]], flags) == 0 then
+              vim.notify("No further Git conflict marker", vim.log.levels.INFO)
+            end
+          end, { desc = lhs == "]x" and "Next Git conflict" or "Previous Git conflict" })
+        end
+
         map("n", "<leader>gs", gs.stage_hunk, { desc = "Git: stage hunk" })
         map("n", "<leader>gr", gs.reset_hunk, { desc = "Git: reset hunk" })
-        map("v", "<leader>gs", function() gs.stage_hunk({ vim.fn.line("."), vim.fn.line("v") }) end, { desc = "Git: stage hunk" })
-        map("v", "<leader>gr", function() gs.reset_hunk({ vim.fn.line("."), vim.fn.line("v") }) end, { desc = "Git: reset hunk" })
+        map("x", "<leader>gs", function() gs.stage_hunk({ vim.fn.line("."), vim.fn.line("v") }) end, { desc = "Git: stage hunk" })
+        map("x", "<leader>gr", function() gs.reset_hunk({ vim.fn.line("."), vim.fn.line("v") }) end, { desc = "Git: reset hunk" })
         map("n", "<leader>gS", gs.stage_buffer, { desc = "Git: stage buffer" })
         map("n", "<leader>gR", gs.reset_buffer, { desc = "Git: reset buffer" })
         map("n", "<leader>gu", gs.undo_stage_hunk, { desc = "Git: undo stage hunk" })

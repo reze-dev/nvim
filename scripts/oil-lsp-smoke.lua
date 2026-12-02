@@ -1,11 +1,13 @@
 local ok, err = xpcall(function()
   local root = vim.fn.getcwd()
   local importer = vim.api.nvim_get_current_buf()
+  local server = vim.env.NVIM_SMOKE_TYPESCRIPT_SERVER or "ts_ls"
   assert(vim.wait(8000, function()
-    return #vim.lsp.get_clients({ bufnr = importer, name = "ts_ls", method = "workspace/willRenameFiles" }) == 1
-  end), "TypeScript rename provider missing")
-  local client = vim.lsp.get_clients({ bufnr = importer, name = "ts_ls" })[1]
-  local params = { textDocument = { uri = vim.uri_from_bufnr(importer) }, position = { line = 0, character = 9 } }
+    return #vim.lsp.get_clients({ bufnr = importer, name = server, method = "workspace/willRenameFiles" }) == 1
+  end), server .. " rename provider missing")
+  local client = vim.lsp.get_clients({ bufnr = importer, name = server })[1]
+  assert(#vim.lsp.get_clients({ bufnr = importer, _uninitialized = true }) == 1, "Duplicate TypeScript clients attached")
+  local params = { textDocument = { uri = vim.uri.from_buf(importer) }, position = { line = 0, character = 9 } }
   assert(vim.wait(8000, function()
     local reply = client:request_sync("textDocument/definition", params, 1000, importer)
     return reply and type(reply.result) == "table" and #reply.result > 0
@@ -34,7 +36,17 @@ local ok, err = xpcall(function()
     local mark = list:get(1)
     return mark and mark.value == "renamed.ts"
   end), "Harpoon mark did not follow the renamed TypeScript file")
-  print("Oil rename updated a TypeScript import and Harpoon mark")
+  vim.cmd.buffer(importer)
+  vim.api.nvim_win_set_cursor(0, { 2, #"console.log(" })
+  vim.api.nvim_feedkeys("gd", "mx", false)
+  assert(vim.wait(5000, function()
+    return vim.api.nvim_buf_get_name(0) == root .. "/renamed.ts"
+      and vim.fn.expand("<cword>") == "n"
+  end), "Go to definition did not reach the exported symbol after the Oil rename")
+  vim.cmd.buffer(importer)
+  list:select(1)
+  assert(vim.api.nvim_buf_get_name(0) == root .. "/renamed.ts", "The updated Harpoon slot opened the wrong file")
+  print("Oil rename updated the TypeScript import, definition jump and Harpoon destination (" .. server .. ")")
 end, debug.traceback)
 if not ok then
   io.stderr:write(err .. "\n")
