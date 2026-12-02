@@ -11,9 +11,9 @@
       "version": "1.0.0 - 2.0.0"
     },
     "bufferline.nvim": {
-      "rev": "655133c3b4c3e5e05ec549b9f8cc2894ac6f51b3",
+      "rev": "2ce76b44f9476ccd9b1a53ca932b86bf425dd9b6",
       "src": "https://github.com/akinsho/bufferline.nvim.git",
-      "version": ">=0.0.0"
+      "version": "'2ce76b44f9476ccd9b1a53ca932b86bf425dd9b6'"
     },
     "clangd_extensions.nvim": {
       "rev": "78c2ecd659d54972be17aa6ba2deac3c53223b80",

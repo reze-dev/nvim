@@ -1,4 +1,13 @@
 local plain_icons = vim.env.NVIM_PLAIN_ICONS == "1"
+local filetype_labels = {
+  ["markdown.mdx"] = "MDX",
+  ["yaml.ansible"] = "Ansible",
+  ["yaml.docker-compose"] = "Compose",
+  ["yaml.helm-values"] = "Helm values",
+}
+local buffer_diagnostic_icons = plain_icons
+    and { error = "E", warning = "W", info = "I", hint = "H" }
+  or { error = "\u{F057}", warning = "\u{F071}", info = "\u{F06A}", hint = "\u{F0335}" }
 
 return {
   -- ─── Base46 Theme Architecture ───────────────────────────────
@@ -22,7 +31,23 @@ return {
     event = "VeryLazy",
     config = function()
       local lualine = require("lualine")
+      local escape_label = require("lualine.utils.utils").stl_escape
       local theme_mod = require("core.theme")
+
+      local function compact_label(text, width)
+        if vim.api.nvim_strwidth(text) <= width then return escape_label(text) end
+        local first, last, prefix = 0, vim.fn.strchars(text, true), ""
+        while first <= last do
+          local length = math.floor((first + last) / 2)
+          local candidate = vim.fn.strcharpart(text, 0, length, true)
+          if vim.api.nvim_strwidth(candidate) < width then
+            prefix, first = candidate, length + 1
+          else
+            last = length - 1
+          end
+        end
+        return escape_label(prefix .. "…")
+      end
 
       local function hl_attr(group, attr, fallback)
         local ok, value = pcall(vim.api.nvim_get_hl, 0, { name = group, link = false })
@@ -79,30 +104,22 @@ return {
         cached_colors = nil
       end
 
-      local utility_fts = {
-        oil = true,
-        ["dap-view"] = true,
-        ["dap-view-term"] = true,
-        ["dap-repl"] = true,
-        qf = true,
-        help = true,
-        man = true,
-        ["nvim-undotree"] = true,
-        ["neotest-summary"] = true,
-        ["neotest-output"] = true,
-        ["neotest-output-panel"] = true,
-        checkhealth = true,
+      local context_names = {
+        oil = "OIL", qf = "QUICKFIX", help = "HELP", man = "MAN", checkhealth = "HEALTH",
+        ["dap-view"] = "DAP", ["dap-view-term"] = "DAP TERMINAL", ["dap-repl"] = "DAP REPL",
+        ["nvim-undotree"] = "UNDO TREE", ["neotest-summary"] = "TEST SUMMARY",
+        ["neotest-output"] = "TEST OUTPUT", ["neotest-output-panel"] = "TEST OUTPUT",
       }
 
       local conditions = {
         buffer_not_empty = function()
           return vim.bo.buftype == "" and vim.fn.empty(vim.fn.expand("%:t")) ~= 1
         end,
-        hide_in_width = function()
-          return vim.fn.winwidth(0) > 80
+        wide = function()
+          return vim.o.columns > 80
         end,
         source = function()
-          return vim.bo.buftype == "" and not utility_fts[vim.bo.filetype]
+          return vim.bo.buftype == "" and not context_names[vim.bo.filetype]
         end,
       }
 
@@ -168,31 +185,30 @@ return {
         end
       end
 
-      local function context_label()
+      local function context_title()
         local ft = vim.bo.filetype
-        local bt = vim.bo.buftype
+        if ft == "qf" then
+          local info = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]
+          return info and info.loclist == 1 and "LOCLIST" or "QUICKFIX"
+        end
+        return context_names[ft] or (vim.bo.buftype == "terminal" and "TERM") or ""
+      end
+
+      local function context_detail()
+        local ft = vim.bo.filetype
         if ft == "oil" then
           local oil = package.loaded.oil
           local dir = oil and oil.get_current_dir()
           if dir then
-            return "OIL " .. vim.fn.fnamemodify(dir:gsub("/$", ""), ":~")
+            return vim.fn.fnamemodify(dir, ":~")
           end
-          return "OIL"
-        elseif bt == "terminal" then
+        elseif vim.bo.buftype == "terminal" then
           local title = vim.b.term_title
           if type(title) == "string" and title ~= "" then
-            return "TERM " .. vim.fn.fnamemodify(title, ":t")
+            return vim.fn.fnamemodify(title, ":t")
           end
-          return "TERM"
-        elseif ft == "dap-view" or ft == "dap-view-term" or ft == "dap-repl" then
-          return "DAP " .. ft:upper()
-        elseif ft == "qf" then
-          local info = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]
-          return info and info.loclist == 1 and "LOCLIST" or "QUICKFIX"
         elseif ft == "help" or ft == "man" then
-          return ft:upper() .. " " .. vim.fn.expand("%:t")
-        elseif utility_fts[ft] then
-          return ft:upper()
+          return vim.fn.expand("%:t")
         end
         return ""
       end
@@ -210,6 +226,7 @@ return {
           c = c.magenta,
           R = c.violet,
           r = c.cyan,
+          t = c.cyan,
         }
         local config = {
           options = {
@@ -220,7 +237,7 @@ return {
               statusline = { "dashboard", "snacks_dashboard", "lazy", "mason" },
             },
             theme = {
-              normal = { c = { fg = c.fg, bg = c.bg } },
+              normal = { b = { fg = c.fg, bg = c.bg }, c = { fg = c.fg, bg = c.bg } },
               inactive = { c = { fg = c.fg, bg = c.bg } },
             },
             refresh = {
@@ -245,6 +262,10 @@ return {
           },
         }
 
+        local function ins_prefix(component)
+          table.insert(config.sections.lualine_b, component)
+        end
+
         local function ins_left(component)
           table.insert(config.sections.lualine_c, component)
         end
@@ -253,7 +274,7 @@ return {
           table.insert(config.sections.lualine_x, component)
         end
 
-        ins_left({
+        ins_prefix({
           function()
             return "▊"
           end,
@@ -263,29 +284,36 @@ return {
           padding = { left = 0, right = 1 },
         })
 
-        ins_left({
-          function()
-            return plain_icons and "NV" or ""
-          end,
+        ins_prefix({
+          "mode",
+          icon = plain_icons and "" or "",
           color = function()
             return { fg = mode_color(), gui = "bold" }
           end,
           padding = { right = 1 },
         })
 
-        ins_left({
+        ins_prefix({
           function()
             local buf = vim.api.nvim_get_current_buf()
             return lsp_projects[buf] or git_projects[buf] or ""
           end,
+          fmt = function(text) return compact_label(text, 24) end,
           cond = function()
-            return conditions.source() and vim.fn.winwidth(0) > 95
+            return conditions.source() and vim.o.columns > 95
           end,
           color = { fg = c.cyan, gui = "bold" },
         })
 
+        ins_prefix({
+          context_title,
+          cond = function() return not conditions.source() end,
+          color = { fg = c.blue, gui = "bold" },
+        })
+
         ins_left({
-          context_label,
+          context_detail,
+          fmt = escape_label,
           cond = function()
             return not conditions.source()
           end,
@@ -317,8 +345,9 @@ return {
           color = { fg = c.orange, gui = "bold" },
         })
 
-        ins_left({ "location", color = { fg = c.blue, gui = "bold" } })
-        ins_left({ "progress", cond = conditions.source, color = { fg = c.violet, gui = "bold" } })
+        ins_left({ "location", cond = conditions.source, color = { fg = c.blue, gui = "bold" } })
+        ins_left({ "progress", cond = function() return conditions.source() and conditions.wide() end,
+          color = { fg = c.violet, gui = "bold" } })
 
         ins_left({
           "diagnostics",
@@ -351,9 +380,10 @@ return {
             local prog = lsp_mod and lsp_mod.progress_text(buf)
             return prog and (names .. " (" .. prog .. ")") or names
           end,
+          fmt = function(text) return compact_label(text, math.min(48, math.floor(vim.o.columns / 4))) end,
           icon = plain_icons and "LSP:" or " LSP:",
           cond = function()
-            return conditions.source() and conditions.hide_in_width()
+            return conditions.source() and conditions.wide()
           end,
           color = { fg = c.green, gui = "bold" },
         })
@@ -362,8 +392,9 @@ return {
           function()
             return vim.b.ide_python_venv or ""
           end,
+          fmt = function(text) return compact_label(text, 18) end,
           cond = function()
-            return conditions.source() and vim.b.ide_python_venv ~= nil and vim.fn.winwidth(0) > 100
+            return conditions.source() and vim.b.ide_python_venv ~= nil and vim.o.columns > 100
           end,
           color = { fg = c.cyan },
         })
@@ -377,12 +408,10 @@ return {
 
         ins_right({
           function()
-            local build_mod = package.loaded["core.build"]
-            return vim.b.ide_build_status or (build_mod and build_mod.status()) or ""
+            return vim.b.ide_build_status or ""
           end,
           color = function()
-            local build_mod = package.loaded["core.build"]
-            local st = vim.b.ide_build_status or (build_mod and build_mod.status())
+            local st = vim.b.ide_build_status
             if st == "BUILD OK" then
               return { fg = c.green, gui = "bold" }
             elseif st == "BUILD FAILED" then
@@ -410,9 +439,10 @@ return {
         ins_right({
           "filetype",
           icons_enabled = false,
+          fmt = function(filetype) return filetype_labels[filetype] or filetype end,
           cond = function()
-            return vim.bo.filetype ~= "" and (not conditions.source()
-              or (vim.fn.winwidth(0) > 105 and not vim.g.ide_debug_active and not vim.b.ide_build_status and not vim.b.ide_test_status))
+            return conditions.source() and vim.bo.filetype ~= "" and vim.o.columns > 105
+              and not vim.g.ide_debug_active and not vim.b.ide_build_status and not vim.b.ide_test_status
           end,
           color = { fg = c.cyan },
         })
@@ -440,8 +470,13 @@ return {
           function()
             return vim.b.gitsigns_head or ""
           end,
+          fmt = function(text) return compact_label(text, 20) end,
           icon = plain_icons and "" or " ",
           color = { fg = c.violet, gui = "bold" },
+          cond = function()
+            return conditions.source() and (conditions.wide() or (vim.o.columns >= 72
+              and not vim.b.ide_build_status and not vim.b.ide_test_status and not vim.g.ide_debug_active))
+          end,
         })
 
         ins_right({
@@ -457,7 +492,7 @@ return {
             modified = { fg = c.orange },
             removed = { fg = c.red },
           },
-          cond = conditions.hide_in_width,
+          cond = function() return conditions.source() and conditions.wide() end,
         })
 
         ins_right({
@@ -487,7 +522,8 @@ return {
   -- ─── Bufferline ──────────────────────────────────────────────
   {
     "akinsho/bufferline.nvim",
-    version = "*",
+    -- v4.9.1 plus the vim.nonnil compatibility fix from upstream PR #1051.
+    version = "2ce76b44f9476ccd9b1a53ca932b86bf425dd9b6",
     dependencies = { "nvim-tree/nvim-web-devicons" },
     event = "VeryLazy",
     keys = {
@@ -523,10 +559,7 @@ return {
         diagnostics = "nvim_lsp",
         diagnostics_update_in_insert = false,
         diagnostics_indicator = function(count, level)
-          local icons = plain_icons
-              and { error = "E", warning = "W", info = "I", hint = "H" }
-            or { error = "\u{F057}", warning = "\u{F071}", info = "\u{F06A}", hint = "\u{F0335}" }
-          return (icons[level] or icons.info) .. count
+          return (buffer_diagnostic_icons[level] or buffer_diagnostic_icons.info) .. count
         end,
         offsets = {
           {
@@ -559,7 +592,7 @@ return {
   -- ─── Indent Guides ───────────────────────────────────────────
   {
     "lukas-reineke/indent-blankline.nvim",
-    event = { "BufReadPost", "BufNewFile" },
+    event = { "BufReadPre", "BufNewFile" },
     main = "ibl",
     opts = {
       indent = {
@@ -600,6 +633,7 @@ return {
     "NvChad/nvim-colorizer.lua",
     main = "colorizer",
     ft = { "css", "scss", "html", "javascript", "typescript", "javascriptreact", "typescriptreact", "lua" },
+    filetype_replay = "ColorizerSetup",
     opts = {
       filetypes = { "css", "scss", "html", "javascript", "typescript", "javascriptreact", "typescriptreact", "lua" },
       user_default_options = {
@@ -711,7 +745,7 @@ return {
   {
     "folke/todo-comments.nvim",
     dependencies = { "nvim-lua/plenary.nvim" },
-    event = { "BufReadPost", "BufNewFile" },
+    event = { "BufReadPre", "BufNewFile" },
     cmd = { "TodoTrouble", "TodoQuickFix", "TodoLocList" },
     keys = {
       { "]t", function() require("todo-comments").jump_next() end, desc = "Next TODO" },
