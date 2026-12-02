@@ -9,7 +9,9 @@ local function map(mode, lhs, rhs, opts)
 end
 
 -- Better escape
-map("i", "jk", "<ESC>", { desc = "Exit insert mode" })
+map("i", "jk", function()
+  return vim.bo.buftype == "prompt" and "jk" or "<Esc>"
+end, { expr = true, desc = "Exit insert mode in editor buffers" })
 
 map("n", "<leader>w", "<cmd>w<cr>", { desc = "Save file" })
 map("n", "<leader>qq", "<cmd>q<cr>", { desc = "Quit window" })
@@ -64,12 +66,12 @@ map("n", "<leader>bd", function() Snacks.bufdelete() end, { desc = "Close buffer
 map("n", "<leader>bD", function() Snacks.bufdelete({ force = true }) end, { desc = "Force close buffer, keep split" })
 
 -- Move lines up/down in visual mode
-map("v", "J", ":<C-u>m '>+1<cr>gv=gv", { desc = "Move selection down" })
-map("v", "K", ":<C-u>m '<-2<cr>gv=gv", { desc = "Move selection up" })
+map("x", "J", ":<C-u>m '>+1<cr>gv=gv", { desc = "Move selection down" })
+map("x", "K", ":<C-u>m '<-2<cr>gv=gv", { desc = "Move selection up" })
 
 -- Stay in visual mode when indenting
-map("v", "<", "<gv", { desc = "Indent left" })
-map("v", ">", ">gv", { desc = "Indent right" })
+map("x", "<", "<gv", { desc = "Indent left" })
+map("x", ">", ">gv", { desc = "Indent right" })
 
 -- Keep cursor centered when scrolling & searching
 map("n", "<C-d>", "<C-d>zz", { desc = "Scroll down (centered)" })
@@ -78,10 +80,14 @@ map("n", "n", "nzzzv", { desc = "Next search result (centered)" })
 map("n", "N", "Nzzzv", { desc = "Previous search result (centered)" })
 
 -- Join lines without moving cursor
-map("n", "J", "mzJ`z", { desc = "Join lines" })
+map("n", "J", function()
+  local cursor = vim.api.nvim_win_get_cursor(0)
+  vim.cmd.normal({ args = { vim.v.count1 .. "J" }, bang = true })
+  vim.api.nvim_win_set_cursor(0, cursor)
+end, { desc = "Join lines" })
 
 -- Paste/delete without overwriting register (visual only; <leader>d = DAP, <leader>p = Projects in Normal)
-map("x", "<leader>p", [["_dP]], { desc = "Paste without overwriting register" })
+map("x", "<leader>p", "P", { desc = "Paste without overwriting register" })
 map("x", "<leader>d", [["_d]], { desc = "Delete without yanking" })
 
 -- UI toggles
@@ -91,16 +97,13 @@ map("n", "<leader>uw", "<cmd>TrimToggle<cr>", { desc = "Toggle trim whitespace o
 map("t", "<Esc><Esc>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 
 -- Quickfix navigation (pcall: empty list otherwise errors E42/E553)
-map("n", "]q", function()
-  if pcall(vim.cmd, "cnext") then
+local function jump_quickfix(command)
+  if pcall(vim.cmd, { cmd = command, count = vim.v.count1 }) then
     vim.cmd("normal! zz")
   end
-end, { desc = "Next quickfix item" })
-map("n", "[q", function()
-  if pcall(vim.cmd, "cprev") then
-    vim.cmd("normal! zz")
-  end
-end, { desc = "Previous quickfix item" })
+end
+map("n", "]q", function() jump_quickfix("cnext") end, { desc = "Next quickfix item" })
+map("n", "[q", function() jump_quickfix("cprev") end, { desc = "Previous quickfix item" })
 
 -- Select all (kept off <C-a> to preserve increment)
 map("n", "<leader><C-a>", "ggVG", { desc = "Select all" })
