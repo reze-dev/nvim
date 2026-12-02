@@ -11,6 +11,3 @@
 *.log
 startup.log
 
-# Machine-local plugin/runtime data
-lazy-lock.local.json
-
