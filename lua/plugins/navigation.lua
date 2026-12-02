@@ -18,8 +18,8 @@ local harpoon_keys = {
   { "<leader>hh", harpoon_menu, desc = "Harpoon: toggle menu" },
   { "<leader>hr", function() require("core.harpoon").list():remove() end, desc = "Harpoon: remove file" },
   { "<leader>hf", function() require("core.harpoon").pick() end, desc = "Harpoon: find marked file" },
-  { "[h", function() require("core.harpoon").list():prev() end, desc = "Harpoon: previous file" },
-  { "]h", function() require("core.harpoon").list():next() end, desc = "Harpoon: next file" },
+  { "[h", function() require("core.harpoon").step(-1) end, desc = "Harpoon: previous file" },
+  { "]h", function() require("core.harpoon").step(1) end, desc = "Harpoon: next file" },
 }
 for index = 1, 9 do
   local function select() require("core.harpoon").list():select(index) end

@@ -4,32 +4,44 @@ local force_scope
 local last_scope
 local active_scope
 
-local function scope()
-  if force_scope then
+local function project_root(file, cwd)
+  return require("core.project").git_root(file)
+    or vim.fs.root(file, { "go.work", "go.mod", "Cargo.toml", "pyproject.toml", "CMakeLists.txt" })
+    or cwd
+end
+
+local function scope(bufnr)
+  if force_scope and not bufnr then
     return force_scope
   end
 
-  local cwd = vim.fn.getcwd()
-  local file = vim.api.nvim_buf_get_name(0)
-  if vim.bo.buftype ~= "" or file:match("^%w[%w+.-]*://") then
+  local current = vim.api.nvim_get_current_buf()
+  bufnr = bufnr or current
+  local cached = vim.b[bufnr].harpoon_scope
+  local cwd = bufnr ~= current and cached and cached.cwd or vim.fn.getcwd()
+  local file = vim.api.nvim_buf_get_name(bufnr)
+  if vim.bo[bufnr].buftype == "terminal" then
+    local terminal = vim.b[bufnr].snacks_terminal
+    if not terminal or not terminal.cwd then return last_scope or cwd end
+    file = terminal.cwd
+  elseif vim.bo[bufnr].filetype == "oil" and package.loaded.oil then
+    local directory = package.loaded.oil.get_current_dir(bufnr)
+    if not directory then return last_scope or cwd end
+    file = directory
+  elseif vim.bo[bufnr].buftype ~= "" or file:match("^%w[%w+.-]*://") then
     return last_scope or cwd
   end
   if file == "" then
     return cwd
   end
 
-  local cached = vim.b.harpoon_scope
   if not cached or cached.file ~= file or cached.cwd ~= cwd then
-    cached = {
-      file = file,
-      cwd = cwd,
-      root = require("core.project").git_root(file)
-        or vim.fs.root(file, { "go.work", "go.mod", "Cargo.toml", "pyproject.toml", "CMakeLists.txt" })
-        or cwd,
-    }
-    vim.b.harpoon_scope = cached
+    cached = { file = file, cwd = cwd, root = project_root(file, cwd) }
+    vim.b[bufnr].harpoon_scope = cached
   end
-  last_scope = cached.root
+  if bufnr == current then
+    last_scope = cached.root
+  end
   return cached.root
 end
 
@@ -40,8 +52,14 @@ local function resolve(root, path)
   return vim.fs.normalize(vim.fs.joinpath(root, path))
 end
 
-local function refresh_buffer_index(harpoon, bufnr)
-  bufnr = bufnr or vim.api.nvim_get_current_buf()
+local function available(file)
+  if vim.uv.fs_stat(file) then return true end
+  local buf = vim.fn.bufnr(file)
+  if buf > 0 and vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].modified then return true, buf end
+  return false
+end
+
+local function refresh_buffer_index(bufnr, root, list)
   if not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].buftype ~= "" then
     return
   end
@@ -51,8 +69,6 @@ local function refresh_buffer_index(harpoon, bufnr)
     return
   end
   local normalized = vim.fs.normalize(name)
-  local root = scope()
-  local list = harpoon:list()
   for index = 1, list:length() do
     local item = list:get(index)
     if item and resolve(root, item.value) == normalized then
@@ -63,10 +79,11 @@ local function refresh_buffer_index(harpoon, bufnr)
   vim.b[bufnr].ide_harpoon_index = nil
 end
 
-local function refresh_all_indices(harpoon)
+local function refresh_project_indices(root, list)
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].buftype == "" then
-      refresh_buffer_index(harpoon, bufnr)
+    if vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].buftype == ""
+      and scope(bufnr) == root then
+      refresh_buffer_index(bufnr, root, list)
     end
   end
   local lualine = package.loaded.lualine
@@ -96,6 +113,21 @@ function M.index(bufnr)
   return vim.b[bufnr or vim.api.nvim_get_current_buf()].ide_harpoon_index
 end
 
+function M.step(direction)
+  local list = M.list()
+  local root = scope()
+  local limit = list:length()
+  local current = M.index() or (direction > 0 and 0 or limit + 1)
+  local last = direction > 0 and limit or 1
+  for index = current + direction, last, direction do
+    local item = list:get(index)
+    if item and available(resolve(root, item.value)) then
+      list:select(index)
+      return
+    end
+  end
+end
+
 local function reconcile(harpoon, actions)
   local changes = {}
   local roots = {}
@@ -109,7 +141,7 @@ local function reconcile(harpoon, actions)
         dest = dest and vim.startswith(dest, "oil://") and vim.fs.normalize(dest:sub(7)) or nil,
         directory = action.entry_type == "directory",
       }
-      roots[require("core.project").git_root(src) or vim.fn.getcwd()] = true
+      roots[project_root(src, vim.fn.getcwd())] = true
     end
   end
   if #changes == 0 then
@@ -145,7 +177,6 @@ local function reconcile(harpoon, actions)
     force_scope = nil
   end
   activate(harpoon, original_root)
-  refresh_all_indices(harpoon)
 end
 
 function M.setup()
@@ -157,7 +188,7 @@ function M.setup()
       get_root_dir = scope,
       select = function(item, list, opts)
         local file = resolve(scope(), item.value)
-        if vim.uv.fs_stat(file) or vim.fn.bufnr(file) > 0 then
+        if available(file) then
           select_file({ value = file, context = item.context }, list, opts)
         else
           vim.notify("Harpoon file is missing: " .. file, vim.log.levels.WARN)
@@ -167,26 +198,36 @@ function M.setup()
   })
 
   active_scope = scope()
+  local pending = {}
   local function on_list_change()
-    vim.schedule(function()
-      refresh_all_indices(harpoon)
-    end)
+    local scheduled = next(pending) ~= nil
+    pending[scope()] = harpoon:list()
+    if not scheduled then
+      vim.schedule(function()
+        local updates = pending
+        pending = {}
+        for root, list in pairs(updates) do
+          refresh_project_indices(root, list)
+        end
+      end)
+    end
   end
   harpoon:extend({
     ADD = on_list_change,
     REMOVE = on_list_change,
     REORDER = on_list_change,
     LIST_CHANGE = on_list_change,
+    REPLACE = on_list_change,
     UI_CREATE = function(cx)
       vim.keymap.set("n", "<C-v>", function()
         harpoon.ui:select_menu_item({ vsplit = true })
-      end, { buffer = cx.bufnr, desc = "Harpoon: open in vsplit" })
+      end, { buf = cx.bufnr, desc = "Harpoon: open in vsplit" })
       vim.keymap.set("n", "<C-s>", function()
         harpoon.ui:select_menu_item({ split = true })
-      end, { buffer = cx.bufnr, desc = "Harpoon: open in hsplit" })
+      end, { buf = cx.bufnr, desc = "Harpoon: open in hsplit" })
       vim.keymap.set("n", "<C-t>", function()
         harpoon.ui:select_menu_item({ tabedit = true })
-      end, { buffer = cx.bufnr, desc = "Harpoon: open in tab" })
+      end, { buf = cx.bufnr, desc = "Harpoon: open in tab" })
     end,
   })
 
@@ -195,15 +236,21 @@ function M.setup()
     group = group,
     callback = function()
       last_scope = nil
-      activate(harpoon, scope())
-      refresh_all_indices(harpoon)
+      local root = scope()
+      activate(harpoon, root)
+      refresh_project_indices(root, harpoon:list())
     end,
   })
-  vim.api.nvim_create_autocmd("BufEnter", {
+  vim.api.nvim_create_autocmd({ "BufEnter", "BufFilePost" }, {
     group = group,
     callback = function(ev)
-      activate(harpoon, scope())
-      refresh_buffer_index(harpoon, ev.buf)
+      if ev.buf ~= vim.api.nvim_get_current_buf() then
+        vim.b[ev.buf].ide_harpoon_index = nil
+        return
+      end
+      local root = scope()
+      activate(harpoon, root)
+      refresh_buffer_index(ev.buf, root, harpoon:list())
     end,
   })
   vim.api.nvim_create_autocmd("User", {
@@ -215,7 +262,7 @@ function M.setup()
       end
     end,
   })
-  refresh_all_indices(harpoon)
+  refresh_project_indices(active_scope, harpoon:list())
 end
 
 function M.pick()
@@ -224,16 +271,20 @@ function M.pick()
   local items = {}
   for index = 1, list:length() do
     local item = list:get(index)
-    if item then
+    local file = item and resolve(root, item.value)
+    local exists, buf
+    if file then exists, buf = available(file) end
+    if exists then
       local pos = item.context and item.context.row and { item.context.row, item.context.col or 0 } or nil
       items[#items + 1] = {
         text = string.format("[%d] %s", index, item.value),
-        file = resolve(root, item.value),
+        file = file,
+        buf = buf,
         pos = pos,
       }
     end
   end
-  Snacks.picker({ source = "harpoon", title = "Harpoon", items = items })
+  return Snacks.picker({ source = "harpoon", title = "Harpoon", items = items })
 end
 
 return M
