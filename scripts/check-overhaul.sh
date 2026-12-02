@@ -45,3 +45,4 @@ printf '{"hello":["echo","TASK_OK"]}\n' > "$fixture/pymod/.nvim-tasks.json"
 nvim --headless -i NONE '+qa!'
 NVIM_OVERHAUL_MODE=startup nvim --headless -i NONE "+lua dofile('$config/scripts/verify-overhaul.lua')"
 NVIM_OVERHAUL_MODE=all nvim --headless -i NONE "+lua dofile('$config/scripts/verify-overhaul.lua')"
+nvim --headless -i NONE '+lua dofile(vim.env.NVIM_SMOKE_CONFIG .. "/scripts/project-lsp-smoke.lua")'
