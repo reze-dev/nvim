@@ -4,7 +4,7 @@ Neovim IDE for Go, Python, Rust, C and C++. Harpoon v2 holds the per-project wor
 
 ## Setup
 
-Use Neovim 0.13 (for built-in `vim.pack`, native Lua function options, and `vim.hl.hl_op`) and Git. Place this checkout at `~/.config/nvim` or under a separate `NVIM_APPNAME`.
+Use Neovim 0.13 nightly and Git. This configuration uses built-in `vim.pack`, native Lua function options, and `vim.hl.hl_op`. Place this checkout at `~/.config/nvim` or under a separate `NVIM_APPNAME`.
 
 On first launch, Neovim's built-in `vim.pack` automatically clones all 45 locked plugins from [`nvim-pack-lock.json`](nvim-pack-lock.json) into `stdpath("data")/site/pack/core/opt/` and downloads the prebuilt `blink.cmp` Rust matcher binary (`PackChanged`). On first interactive UI startup, core Tree-sitter parsers (`nvim-treesitter`) and missing primary language tools via Mason (`basedpyright`, `gopls`, `delve`, `gofumpt`, `goimports`, `goimports-reviser`, `golangci-lint`, `gomodifytags`, `impl`, `iferr`, `codelldb`, `debugpy`, `lua-language-server`, `stylua`) bootstrap asynchronously in the background without slowing down subsequent warm starts (~19 ms headless / ~28 ms TUI). Host `PATH` and project virtualenvs still take precedence, so tools already in `PATH` (`ruff`, `rust-analyzer`, `clangd`, `clang-format`) are reused automatically. Use `:PackStatus`, `:PackUpdate`, `:PackRestore`, and `:PackClean` (`Space L` opens status) to manage plugins.
 
@@ -12,7 +12,7 @@ On first launch, Neovim's built-in `vim.pack` automatically clones all 45 locked
 
 Run `:checkhealth ide` to verify executable resolution, `mason/bin` count, `blink.cmp` Rust fuzzy library, Base46 bytecode cache health and language integrations, `:checkhealth vim.lsp` from a source buffer, and `:ConformInfo` for active formatters. Verification suites under `scripts/`:
 
-- `./scripts/check.sh` (`NVIM_SMOKE_OIL_LSP=1 ./scripts/check.sh` for TypeScript Oil import rename)
+- `./scripts/check.sh` (set `NVIM_SMOKE_OIL_LSP=1` for TypeScript Oil rename or `NVIM_SMOKE_TERRAFORM=1` for Terraform completion, formatting, and validation)
 - `./scripts/check-overhaul.sh` (Base46 `.luac` cache & lazy boundaries, keymap uniqueness, infra LSP separation, Harpoon `H:<n>` + Oil statusline + theme switching, GDB DAP stepping/eval, Python `-m` + `.nvim-tasks.json`, graceful missing-tool behavior)
 - `./scripts/check-languages.sh` (Go, Python, Rust, C/C++ LSP, completion, builds, Neotest and statusline indexing)
 - `./scripts/check-debug.sh` (Delve, debugpy, CodeLLDB launch, test debugging, attach and core dump)
