@@ -1,6 +1,5 @@
 local M = {}
 local overrides = {}
-local debugpy_cache = {}
 
 local markers = {
   "pyrightconfig.json", "pyproject.toml", "uv.lock", "setup.py", "setup.cfg", "requirements.txt", "Pipfile",
@@ -10,13 +9,18 @@ function M.root(file)
   if not file or file == "" then
     return vim.fn.getcwd()
   end
-  return vim.fs.root(file, markers) or require("core.project").git_root(file) or vim.fs.dirname(file)
+  return vim.fs.root(file, markers) or require("core.project").git_root(file)
+    or (vim.fn.isdirectory(file) == 1 and file or vim.fs.dirname(file))
 end
 
 function M.venv_dirs(root)
   local workspace = vim.fs.root(root, "uv.lock") or root
+  local uv_environment = vim.env.UV_PROJECT_ENVIRONMENT or ""
+  if uv_environment ~= "" and vim.fn.isabsolutepath(uv_environment) == 0 then
+    uv_environment = vim.fs.normalize(vim.fs.joinpath(workspace, uv_environment))
+  end
   local dirs = {
-    vim.env.UV_PROJECT_ENVIRONMENT or "",
+    uv_environment,
     root .. "/.venv",
     root .. "/venv",
   }
@@ -27,7 +31,7 @@ function M.venv_dirs(root)
   return dirs
 end
 
-function M.interpreter(root)
+local function environment_interpreter(root)
   if overrides[root] then
     return overrides[root]
   end
@@ -39,8 +43,21 @@ function M.interpreter(root)
       end
     end
   end
-  local python = vim.fn.exepath("python3")
-  return python ~= "" and python or nil
+end
+
+function M.interpreter(root)
+  return environment_interpreter(root) or vim.fn.exepath("python3"):match(".+")
+end
+
+function M.repl()
+  local terminal = vim.bo.buftype == "terminal" and vim.b.snacks_terminal
+  local root = terminal and terminal.cwd or require("core.project").root()
+  local python = M.interpreter(root)
+  if not python or vim.fn.executable(python) ~= 1 then
+    vim.notify("No Python interpreter available for " .. root, vim.log.levels.WARN)
+    return
+  end
+  Snacks.terminal.toggle({ python, "-i" }, { cwd = root, count = 1, win = { position = "bottom" } })
 end
 
 --- Resolve a Python ecosystem tool binary (.venv/bin -> PATH -> Mason fallback).
@@ -76,23 +93,21 @@ function M.has_debugpy(python_exe)
   if not python_exe or python_exe == "" or vim.fn.executable(python_exe) ~= 1 then
     return false
   end
-  if debugpy_cache[python_exe] ~= nil then
-    return debugpy_cache[python_exe]
-  end
   local ok, res = pcall(function()
-    return vim.system({ python_exe, "-c", "import debugpy" }, { text = true }):wait()
+    return vim.system({ python_exe, "-c", "import debugpy" }, { text = true, timeout = 2000 }):wait()
   end)
-  debugpy_cache[python_exe] = ok and res and res.code == 0 or false
-  return debugpy_cache[python_exe]
+  return ok and res and res.code == 0 or false
 end
 
 local function venv_badge(root, interpreter)
   if not interpreter then
     return nil
   end
-  local dir = vim.fs.basename(vim.fs.dirname(vim.fs.dirname(interpreter)))
-  local proj_venv = root and (vim.fs.relpath(root, interpreter) ~= nil)
-  if proj_venv and dir ~= "" then
+  local environment = vim.fs.dirname(vim.fs.dirname(interpreter))
+  local dir = vim.fs.basename(environment)
+  local workspace = root and (vim.fs.root(root, "uv.lock") or root)
+  local proj_venv = workspace and vim.fs.relpath(workspace, interpreter)
+  if dir ~= "" and (proj_venv or vim.fn.filereadable(vim.fs.joinpath(environment, "pyvenv.cfg")) == 1) then
     return "py:" .. dir
   end
   if vim.env.VIRTUAL_ENV and vim.fs.relpath(vim.env.VIRTUAL_ENV, interpreter) then
@@ -111,24 +126,27 @@ function M.update_buffer_badge(bufnr)
   vim.b[bufnr].ide_python_venv = venv_badge(root, M.interpreter(root))
 end
 
-local function apply_interpreter(bufnr, root, interpreter)
-  overrides[root] = interpreter
+local function apply_interpreter(bufnr, root, override)
+  overrides[root] = override
+  local interpreter = M.interpreter(root)
+  local badge = venv_badge(root, interpreter)
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype == "python" then
       local name = vim.api.nvim_buf_get_name(buf)
-      if name == "" or M.root(name) == root then
-        vim.b[buf].ide_python_venv = venv_badge(root, interpreter)
+      if M.root(name) == root then
+        vim.b[buf].ide_python_venv = badge
       end
     end
   end
   for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr, name = "basedpyright" })) do
-    client.settings.python = vim.tbl_extend("force", client.settings.python or {}, { pythonPath = interpreter })
+    client.settings.python = client.settings.python or {}
+    client.settings.python.pythonPath = interpreter
     client:notify("workspace/didChangeConfiguration", { settings = client.settings })
   end
   if package.loaded.lualine then
     require("lualine").refresh({ place = { "statusline" } })
   end
-  vim.notify("Python interpreter for " .. vim.fs.basename(root) .. " → " .. interpreter, vim.log.levels.INFO)
+  vim.notify("Python interpreter for " .. vim.fs.basename(root) .. " → " .. (interpreter or "unavailable"), vim.log.levels.INFO)
 end
 
 function M.pick_interpreter(bufnr)
@@ -178,11 +196,11 @@ function M.pick_interpreter(bufnr)
 end
 
 function M.command(root, args)
-  if not overrides[root] and vim.fn.executable("uv") == 1 and vim.uv.fs_stat(root .. "/uv.lock")
-      and vim.fn.executable(root .. "/.venv/bin/python") == 0 then
+  local interpreter = environment_interpreter(root)
+  if not interpreter and vim.fn.executable("uv") == 1 and vim.fs.root(root, "uv.lock") then
     return vim.list_extend({ "uv", "run", "--no-sync", "python" }, args)
   end
-  local interpreter = M.interpreter(root)
+  interpreter = interpreter or vim.fn.exepath("python3"):match(".+")
   return interpreter and vim.list_extend({ interpreter }, args) or nil
 end
 
@@ -196,6 +214,14 @@ function M.setup()
       vim.api.nvim_buf_create_user_command(event.buf, "PythonInterpreter", function(opts)
         local file = vim.api.nvim_buf_get_name(event.buf)
         local root = M.root(file ~= "" and file or vim.fn.getcwd())
+        if opts.bang then
+          if opts.args ~= "" then
+            vim.notify("Use :PythonInterpreter! without a path to restore automatic discovery", vim.log.levels.WARN)
+            return
+          end
+          apply_interpreter(event.buf, root, nil)
+          return
+        end
         if opts.args == "" then
           vim.notify(M.interpreter(root) or "No Python interpreter found", vim.log.levels.INFO)
           return
@@ -207,11 +233,11 @@ function M.setup()
           return
         end
         apply_interpreter(event.buf, root, interpreter)
-      end, { nargs = "?", complete = "file", desc = "Show or select the project's Python interpreter" })
+      end, { nargs = "?", bang = true, complete = "file", desc = "Show, select, or reset the project's Python interpreter" })
 
       vim.keymap.set("n", "<leader>lp", function()
         M.pick_interpreter(event.buf)
-      end, { buffer = event.buf, desc = "Python: select interpreter" })
+      end, { buf = event.buf, desc = "Python: select interpreter" })
     end,
   })
 end
