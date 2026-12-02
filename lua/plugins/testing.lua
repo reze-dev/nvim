@@ -1,4 +1,28 @@
 -- ─── Neotest — Unified Test Runner ────────────────────────────
+local function preserve_test_output_order()
+  local nio = require("nio")
+  local types = require("neotest.types")
+  local new_stream = types.FanoutAccum
+  types.FanoutAccum = function(...)
+    local stream = new_stream(...)
+    local tail
+    -- The default semaphore resumes waiting chunks in reverse arrival order.
+    stream.semaphore = {
+      with = function(consume)
+        local previous = tail
+        local drained = nio.control.event()
+        tail = drained
+        if previous then previous.wait() end
+        local ok, err = pcall(consume)
+        if tail == drained then tail = nil end
+        drained.set()
+        if not ok then error(err, 0) end
+      end,
+    }
+    return stream
+  end
+end
+
 local function rust_analyzer_state(file_path)
   local ok_nio, nio = pcall(require, "nio")
   if ok_nio and nio.scheduler then
@@ -83,6 +107,15 @@ return {
     keys = {
       { "<leader>tt", function() require("neotest").run.run() end, desc = "Test: run nearest" },
       { "<leader>tf", function() require("neotest").run.run(vim.api.nvim_buf_get_name(0)) end, desc = "Test: run current file" },
+      { "<leader>tp", function()
+        local file = vim.api.nvim_buf_get_name(0)
+        if vim.bo.buftype ~= "" or file == "" then
+          vim.notify("Open a source file to run its package tests", vim.log.levels.INFO)
+          return
+        end
+        local directory = vim.bo.filetype == "rust" and vim.fs.root(file, "Cargo.toml") or vim.fs.dirname(file)
+        require("neotest").run.run(directory)
+      end, desc = "Test: run package directory or crate" },
       { "<leader>ta", function() require("neotest").run.run(require("core.project").root()) end, desc = "Test: run all (project)" },
       { "<leader>tw", function() require("neotest").watch.toggle() end, desc = "Test: toggle watch mode" },
       { "<leader>td", function() require("neotest").run.run({ strategy = "dap" }) end, desc = "Test: debug nearest (DAP)" },
@@ -95,25 +128,54 @@ return {
       { "[T", function() require("neotest").jump.prev({ status = "failed" }) end, desc = "Test: jump previous failed" },
     },
     opts = function()
+      preserve_test_output_order()
+      local go_flags = setmetatable({}, { __mode = "k" })
+      local main_thread = {}
+      local go_adapter = require("neotest-golang")({
+        runner = "go",
+        go_test_args = { "-v" },
+        go_list_args = function()
+          local flag = go_flags[coroutine.running() or main_thread]
+          return flag and { flag } or {}
+        end,
+        dap_mode = "manual",
+        dap_manual_config = function()
+          return {
+            type = "delve",
+            name = "Debug Go test",
+            request = "launch",
+            mode = "test",
+            cwd = "${fileDirname}",
+            outputMode = "remote",
+          }
+        end,
+      })
+      local go_build_spec = go_adapter.build_spec
+      go_adapter.build_spec = function(args)
+        local flag = args.tree and require("languages.go").build_flag(args.tree:data().path)
+        if not flag then
+          return go_build_spec(args)
+        end
+        if not (args.extra_args and args.extra_args.go_test_args) then
+          args = vim.tbl_extend("force", args, {
+            extra_args = vim.tbl_extend("force", args.extra_args or {}, { go_test_args = { "-v", flag } }),
+          })
+        end
+        -- The adapter invokes go_list_args without the selected path.
+        local thread = coroutine.running() or main_thread
+        local previous = go_flags[thread]
+        go_flags[thread] = flag
+        local ok, spec = pcall(go_build_spec, args)
+        go_flags[thread] = previous
+        if not ok then error(spec, 0) end
+        return spec
+      end
+      require("languages.go-test")(go_adapter)
       return {
         consumers = { ide_status = require("core.test-status") },
         adapters = {
           wrap_rustaceanvim_adapter(require("rustaceanvim.neotest")),
-          require("neotest-golang")({
-            runner = "go",
-            go_test_args = { "-v" },
-            dap_mode = "manual",
-            dap_manual_config = function()
-              return {
-                type = "delve",
-                name = "Debug Go test",
-                request = "launch",
-                mode = "test",
-                cwd = "${fileDirname}",
-                outputMode = "remote",
-              }
-            end,
-          }),
+          go_adapter,
           require("neotest-gtest").setup({}),
           require("neotest-python")({
             runner = "pytest",
@@ -122,6 +184,19 @@ return {
             end,
           }),
         },
+        icons = vim.env.NVIM_PLAIN_ICONS == "1" and {
+          passed = "+",
+          failed = "x",
+          running = ">",
+          skipped = "-",
+          unknown = "?",
+          watching = "w",
+          test = "t",
+          notify = "t",
+          dir = "/",
+          file = "f",
+          namespace = "#",
+        } or nil,
         status = { virtual_text = true, signs = true },
         output = { open_on_run = true },
         output_panel = { open_on_run = false },
